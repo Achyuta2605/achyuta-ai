@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="700" fill="#ffffff"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#0f172a">Same agent, same 75% per-trial success, two opposite stories</text>
+<text x="40" y="82" font-size="16" fill="#475569"><tspan fill="#2563eb" font-weight="700">pass@k = 1 − (1 − p)^k</tspan>: at least one of k trials succeeds.  <tspan fill="#dc2626" font-weight="700">pass^k = p^k</tspan>: all k trials succeed. Here p = 0.75 on every task.</text>
+<line x1="110" x2="1080" y1="600" y2="600" stroke="#e2e8f0"/>
+<text x="96" y="605" font-size="14" fill="#475569" text-anchor="end">0%</text>
+<line x1="110" x2="1080" y1="482.5" y2="482.5" stroke="#e2e8f0"/>
+<text x="96" y="487.5" font-size="14" fill="#475569" text-anchor="end">25%</text>
+<line x1="110" x2="1080" y1="365.0" y2="365.0" stroke="#e2e8f0"/>
+<text x="96" y="370.0" font-size="14" fill="#475569" text-anchor="end">50%</text>
+<line x1="110" x2="1080" y1="247.5" y2="247.5" stroke="#e2e8f0"/>
+<text x="96" y="252.5" font-size="14" fill="#475569" text-anchor="end">75%</text>
+<line x1="110" x2="1080" y1="130" y2="130" stroke="#e2e8f0"/>
+<text x="96" y="135" font-size="14" fill="#475569" text-anchor="end">100%</text>
+<text x="110.0" y="628" font-size="14" fill="#475569" text-anchor="middle">1</text>
+<text x="217.77777777777777" y="628" font-size="14" fill="#475569" text-anchor="middle">2</text>
+<text x="325.55555555555554" y="628" font-size="14" fill="#475569" text-anchor="middle">3</text>
+<text x="433.3333333333333" y="628" font-size="14" fill="#475569" text-anchor="middle">4</text>
+<text x="541.1111111111111" y="628" font-size="14" fill="#475569" text-anchor="middle">5</text>
+<text x="648.8888888888889" y="628" font-size="14" fill="#475569" text-anchor="middle">6</text>
+<text x="756.6666666666666" y="628" font-size="14" fill="#475569" text-anchor="middle">7</text>
+<text x="864.4444444444445" y="628" font-size="14" fill="#475569" text-anchor="middle">8</text>
+<text x="972.2222222222222" y="628" font-size="14" fill="#475569" text-anchor="middle">9</text>
+<text x="1080.0" y="628" font-size="14" fill="#475569" text-anchor="middle">10</text>
+<text x="595.0" y="656" font-size="15" fill="#334155" text-anchor="middle">k = number of trials of the same task</text>
+<line x1="110" x2="1080" y1="600" y2="600" stroke="#334155" stroke-width="1.5"/>
+<polyline points="110.0,247.5 217.8,159.4 325.6,137.3 433.3,131.8 541.1,130.5 648.9,130.1 756.7,130.0 864.4,130.0 972.2,130.0 1080.0,130.0" fill="none" stroke="#2563eb" stroke-width="4"/>
+<circle cx="110.0" cy="247.5" r="5" fill="#2563eb"/>
+<circle cx="217.8" cy="159.4" r="5" fill="#2563eb"/>
+<circle cx="325.6" cy="137.3" r="5" fill="#2563eb"/>
+<circle cx="433.3" cy="131.8" r="5" fill="#2563eb"/>
+<circle cx="541.1" cy="130.5" r="5" fill="#2563eb"/>
+<circle cx="648.9" cy="130.1" r="5" fill="#2563eb"/>
+<circle cx="756.7" cy="130.0" r="5" fill="#2563eb"/>
+<circle cx="864.4" cy="130.0" r="5" fill="#2563eb"/>
+<circle cx="972.2" cy="130.0" r="5" fill="#2563eb"/>
+<circle cx="1080.0" cy="130.0" r="5" fill="#2563eb"/>
+<polyline points="110.0,247.5 217.8,335.6 325.6,401.7 433.3,451.3 541.1,488.5 648.9,516.4 756.7,537.3 864.4,552.9 972.2,564.7 1080.0,573.5" fill="none" stroke="#dc2626" stroke-width="4"/>
+<circle cx="110.0" cy="247.5" r="5" fill="#dc2626"/>
+<circle cx="217.8" cy="335.6" r="5" fill="#dc2626"/>
+<circle cx="325.6" cy="401.7" r="5" fill="#dc2626"/>
+<circle cx="433.3" cy="451.3" r="5" fill="#dc2626"/>
+<circle cx="541.1" cy="488.5" r="5" fill="#dc2626"/>
+<circle cx="648.9" cy="516.4" r="5" fill="#dc2626"/>
+<circle cx="756.7" cy="537.3" r="5" fill="#dc2626"/>
+<circle cx="864.4" cy="552.9" r="5" fill="#dc2626"/>
+<circle cx="972.2" cy="564.7" r="5" fill="#dc2626"/>
+<circle cx="1080.0" cy="573.5" r="5" fill="#dc2626"/>
+<text x="1070.0" y="116" font-size="16" font-weight="700" fill="#2563eb" text-anchor="end">pass@10 ≈ 100%: "it can do the task"</text>
+<text x="1070.0" y="513.5326480865479" font-size="16" font-weight="700" fill="#dc2626" text-anchor="end">pass^10 ≈ 5.6%: "it rarely does it every time"</text>
+<text x="341.55555555555554" y="393.71875" font-size="15" fill="#dc2626">pass^3 = 0.75³ ≈ 42%</text>
+<text x="128.0" y="252.5" font-size="15" fill="#0f172a">k = 1: both are 75%</text>
+<text x="40" y="680" font-size="13" fill="#64748b">Worked example from Anthropic, "Demystifying evals for AI agents" (Jan 2026). Curves assume every task has the same success rate; real task sets do not.</text>
+</svg>

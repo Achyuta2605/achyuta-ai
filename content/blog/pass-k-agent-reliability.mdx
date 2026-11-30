@@ -1,0 +1,175 @@
+---
+title: "pass@k vs pass^k: how to measure AI agent reliability"
+description: "pass@k asks if an agent can ever solve a task; pass^k asks if it solves it every time. How to estimate pass^k without bias, with error bars, and gate releases."
+date: "2026-11-30"
+topic: "agents"
+featured: false
+keywords: ["pass^k", "pass@k", "agent evaluation", "AI agent reliability", "tau-bench", "LLM eval metrics", "unbiased pass@k estimator", "agent evals error bars", "eval-driven development"]
+tldr: "pass@k is the chance that at least one of k attempts succeeds; pass^k is the chance that all k succeed. At k = 1 they are equal, but as k grows pass@k rises toward 100% while pass^k falls toward zero. For a customer-facing agent, pass^k is the number that matches what users feel. Estimate it per task with C(c,k)/C(n,k) from n isolated trials, report a standard error, and gate releases on it."
+faq:
+  - q: "What is the difference between pass@k and pass^k?"
+    a: "pass@k is the probability that at least one of k independent attempts at a task succeeds. pass^k (pass-hat-k) is the probability that all k attempts succeed. pass@k measures whether an agent can solve a task; pass^k measures whether it solves it consistently."
+  - q: "Where does the pass^k metric come from?"
+    a: "It was introduced in the τ-bench paper by Shunyu Yao, Noah Shinn, Pedram Razavi and Karthik Narasimhan of Sierra (June 2024), defined as the chance that all k i.i.d. task trials are successful, averaged across tasks. They found gpt-4o succeeded on about 61% of retail tasks on one try, but pass^8 dropped below 25%."
+  - q: "How do you compute pass^k without bias?"
+    a: "Run each task n times (n ≥ k), count c successes, and average C(c,k)/C(n,k) across tasks, where C is the binomial coefficient. Raising the observed success rate to the power k, (c/n)^k, is biased upward for small n."
+  - q: "How many trials per task do I need for agent evals?"
+    a: "Enough that n is at least the k you report, and enough tasks that the standard error is smaller than the change you care about. Anthropic suggests 20-50 tasks drawn from real failures as a starting set; with 8 trials each you can report pass^1 through pass^8 and see flaky tasks clearly."
+  - q: "Should I use pass@k or pass^k to decide if an agent is ready to ship?"
+    a: "Use pass^k when a user or a downstream system sees every run, such as customer support or agents that write to production systems. Use pass@k only when a human or a verifier picks the best of several attempts, such as code generation with tests."
+---
+
+Most agent dashboards show one number: the percentage of eval tasks the agent passed. That number hides the property users care about most, which is whether the agent does the same task right **every time**. An agent that books the correct flight on three out of four tries scores 75% on a single run, yet a customer who uses it three times has only about a 42% chance of getting three correct bookings.
+
+The fix is to run each task several times and report two different numbers. **pass@k** is the chance that at least one of k attempts succeeds. **pass^k** (read "pass hat k") is the chance that all k succeed. This post covers where each metric comes from, how to estimate pass^k without bias, how many trials you need before the number means anything, and which one should gate a release.
+
+## What is the difference between pass@k and pass^k?
+
+Both start from the same experiment: give the agent the same task k times, independently, and grade each attempt (a **trial**). They ask opposite questions about those k trials.
+
+- **pass@k**: did *at least one* trial succeed? If the per-trial success rate is p, this is 1 − (1 − p)^k.
+- **pass^k**: did *every* trial succeed? With the same p, this is p^k.
+
+Anthropic's engineering guide to agent evals puts the divergence plainly: "At k=1, they're identical (both equal the per-trial success rate). By k=10, they tell opposite stories: pass@k approaches 100% while pass^k falls to 0%" ([Anthropic, *Demystifying evals for AI agents*, January 2026](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Their worked example is the one above: a 75% per-trial success rate over 3 trials gives (0.75)³ ≈ 42% for pass^3.
+
+<Figure
+  src="/blog/pass-k-agent-reliability/pass-at-k-vs-pass-hat-k.svg"
+  alt="Line chart with k from 1 to 10 on the x axis and score from 0 to 100% on the y axis. Both lines start at 75% at k = 1. The blue pass@k line rises quickly to nearly 100% by k = 3 and stays there. The red pass^k line falls from 75% to about 42% at k = 3 and to about 5.6% at k = 10."
+  caption="With a constant 75% per-trial success rate, pass@10 is effectively 100% while pass^10 is about 5.6%. Same agent, same data."
+/>
+
+pass@k comes from code generation. OpenAI's Codex paper (Chen et al., 2021) defined it for HumanEval, where a model could generate many candidate programs and unit tests would pick a correct one; Codex solved 28.8% of problems with one sample and 70.2% with 100 samples per problem ([Chen et al., arXiv 2107.03374](https://arxiv.org/abs/2107.03374)). That framing makes sense when a verifier can choose the best attempt. It makes no sense for a support agent, where every conversation is a real customer and there is no second try.
+
+## Where did pass^k come from, and what did it show?
+
+pass^k was introduced in **τ-bench** (tau-bench), a benchmark from Sierra in which an agent talks to a simulated user and must follow a domain policy while calling tools against a database. The authors, Shunyu Yao, Noah Shinn, Pedram Razavi and Karthik Narasimhan, define it as "the chance that all k i.i.d. task trials are successful, averaged across tasks" ([Yao et al., arXiv 2406.12045](https://arxiv.org/abs/2406.12045)). i.i.d. means independent and identically distributed: each trial is a fresh run of the same task under the same conditions.
+
+The benchmark has two domains: 115 retail tasks and 50 airline tasks. The paper's headline is the gap between capability and consistency. A gpt-4o function-calling agent scored about 61% on retail and 35% on airline on a single try, and the abstract states that even state-of-the-art agents "succeed on &lt;50% of the tasks, and are quite inconsistent (pass^8 &lt;25% in retail)" ([τ-bench abstract](https://arxiv.org/abs/2406.12045)).
+
+Read that as an operator would. The same agent, on the same retail tasks, handles fewer than one in four of them correctly eight times in a row. If you run a support line that sees each common request type thousands of times a day, the single-run score of 61% describes a demo. The pass^8 score describes production.
+
+| Metric | Question it answers | Moves as k grows | Use it when |
+| --- | --- | --- | --- |
+| pass@1 (= pass^1) | How often does one run succeed? | Fixed | Baseline for every eval |
+| pass@k | Can the agent solve it if we try k times? | Rises toward 100% | A verifier or human picks among attempts |
+| pass^k | Does it succeed on every one of k runs? | Falls toward 0% | Users or systems see every run |
+
+## Why can two agents with the same average score have different reliability?
+
+Because pass^k is computed **per task** and then averaged. The formula p^k only holds if every task has the same success rate, and real task sets never do. Anthropic notes that "Each task has its own success rate—maybe 90% on one task, 50% on another" ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)).
+
+Take two agents, each run 8 times on the same 4 tasks.
+
+- **Agent A** succeeds on 6 of 8 trials for every task. Its pass^1 is 75%.
+- **Agent B** succeeds on 8 of 8 trials for three tasks and 0 of 8 on the fourth. Its pass^1 is also 75%.
+
+Their pass^4 values are about 21% and 75%. Agent A is a coin flip on every request; Agent B is solid except for one task that is either broken or beyond its tools.
+
+<Figure
+  src="/blog/pass-k-agent-reliability/same-mean-different-reliability.svg"
+  alt="Two panels, each a grid of 4 tasks by 8 trials with green and red squares. Agent A has 6 green and 2 red squares in every row; its pass^1 is 75% and pass^4 is 21%. Agent B has three all-green rows and one all-red row; its pass^1 is 75% and pass^4 is 75%. A footnote shows C(6,4)/C(8,4) = 15/70 ≈ 0.21."
+  caption="Same pass^1, very different pass^4. The shape of the failures tells you what to fix: variance for Agent A, one task for Agent B."
+/>
+
+This is the most useful thing pass^k gives you as an engineer: it separates **flakiness** from **inability**. The fixes are different. Agent B's broken task needs a look at the task itself; Anthropic warns that with frontier models "a 0% pass rate across many trials (i.e. 0% pass@100) is most often a signal of a broken task, not an incapable agent" ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Agent A needs work on whatever makes runs diverge: an ambiguous instruction, a tool that returns results in nondeterministic order, a retrieval step whose top results shift, or a policy the model applies inconsistently.
+
+## How do you estimate pass^k without bias?
+
+You cannot run each task exactly k times and count all-pass runs; that throws away information and is very noisy. The standard approach, from the Codex paper for pass@k and τ-bench for pass^k, is to run each task n ≥ k times, count c successes, and use binomial coefficients:
+
+- pass@k per task = 1 − C(n − c, k) / C(n, k)
+- pass^k per task = C(c, k) / C(n, k)
+
+Then average across tasks. C(c, k) / C(n, k) is the probability that k trials drawn without replacement from your n observed trials are all successes, which is an unbiased estimate of p^k ([Yao et al.](https://arxiv.org/abs/2406.12045)). The Codex authors make the matching point for pass@k: "One may be tempted to estimate pass@k with 1-(1-p̂)^k where p̂ is the empirical estimate of pass@1, but we show that it is biased" ([Chen et al.](https://arxiv.org/abs/2107.03374)).
+
+The bias is not academic at small n. For a task with 6 successes in 8 trials, the plug-in estimate (6/8)^4 gives 0.32, while the unbiased C(6,4)/C(8,4) = 15/70 gives 0.21. Plug-in estimates overstate pass^k, which is exactly the direction you do not want when deciding whether to ship.
+
+```python
+from math import comb
+from statistics import mean, stdev
+
+def pass_at_k(n: int, c: int, k: int) -> float:
+    """Chance at least one of k trials succeeds (Chen et al., 2021)."""
+    if n - c < k:
+        return 1.0
+    return 1.0 - comb(n - c, k) / comb(n, k)
+
+def pass_hat_k(n: int, c: int, k: int) -> float:
+    """Chance all k trials succeed (Yao et al., 2024)."""
+    return comb(c, k) / comb(n, k)
+
+def report(results: dict[str, tuple[int, int]], k: int) -> dict:
+    """results maps task_id -> (n_trials, n_successes)."""
+    per_task = [pass_hat_k(n, c, k) for n, c in results.values()]
+    se = stdev(per_task) / len(per_task) ** 0.5
+    return {
+        "pass^1": mean(c / n for n, c in results.values()),
+        f"pass@{k}": mean(pass_at_k(n, c, k) for n, c in results.values()),
+        f"pass^{k}": mean(per_task),
+        f"pass^{k}_se": se,
+        "flaky": [t for t, (n, c) in results.items() if 0 < c < n],
+        "never": [t for t, (n, c) in results.items() if c == 0],
+    }
+```
+
+Two details matter. First, k must not exceed n; if you ran 5 trials you can report pass^5 but not pass^8. Second, the standard error above treats each task as one observation, which is the right unit because trials of the same task are correlated.
+
+## How many trials and tasks do you need?
+
+More than most teams run, but less than they fear. There are two sources of noise: which tasks you happened to include, and which trials happened to succeed.
+
+Evan Miller's *Adding Error Bars to Evals* (Anthropic, November 2024) gives the statistics. Its recommendations include "Computing standard errors of the mean using the Central Limit Theorem", computing clustered standard errors "when questions are drawn in related groups", "Reducing variance by resampling answers", and "When two models are being compared, conducting statistical inference on the question-level paired differences, rather than the population-level summary statistics" ([Miller, arXiv 2411.00640](https://arxiv.org/abs/2411.00640)). The clustering point is large: the paper reports that "clustered standard errors can be over 3X larger than naive standard errors" on one benchmark. If your eval has ten variations of the same refund scenario, they are one cluster, not ten independent data points.
+
+The paper also notes that resampling has diminishing returns: past a point, more answers per question barely shrink the standard error, because the remaining uncertainty comes from the choice of questions. For agent evals that suggests a practical split:
+
+- **Tasks**: Anthropic recommends starting with "20-50 simple tasks drawn from real failures" ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Grow the set as production surfaces new failure types.
+- **Trials**: 8 per task is a reasonable default. It lets you report pass^1 to pass^8, and a task with 0 < c < 8 is clearly flaky.
+- **Comparisons**: when testing a new prompt or model, run both versions on the same tasks and look at per-task differences in c/n. Paired differences cancel out task difficulty, which is usually the largest source of variance.
+
+Report the count and the error bar with the score, as in "pass^4 = 0.58 (SE 0.06), 40 tasks × 8 trials." A 3-point change with a 6-point standard error is not a regression or an improvement; it is noise.
+
+## What else makes agent eval scores noisy?
+
+Agent evals are system tests. The model is only one part of the system, and every other part can move the number.
+
+**Infrastructure.** In February 2026 Anthropic reported that on Terminal-Bench 2.0, "the gap between the most- and least-resourced setups ... was 6 percentage points (p < 0.01)", with the same model, harness and tasks. Infrastructure error rates went from 5.8% under strict resource enforcement to 0.5% uncapped, and they observed "anecdotally" that "pass rates fluctuate with time of day, likely because API latency varies" ([Anthropic, *Quantifying infrastructure noise in agentic coding evals*](https://www.anthropic.com/engineering/infrastructure-noise)). If your container is killed by an out-of-memory error, your pass^k drops for reasons that have nothing to do with the agent.
+
+**Shared state between trials.** Anthropic's guide says each trial should be "isolated" by starting from a clean environment, because "leftover files, cached data, resource exhaustion" cause "correlated failures due to infrastructure flakiness rather than agent performance" ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). Correlated failures break the independence that pass^k assumes.
+
+**Graders.** A grader is the code or model that decides pass or fail. Grade the **outcome**, the final state of the environment, rather than what the agent says. Anthropic's example: an agent "might say 'Your flight has been booked'", but the outcome is "whether a reservation exists in the environment's SQL database." Bad graders also cut the other way. Anthropic describes Opus 4.5 initially scoring 42% on CORE-Bench until a researcher found "rigid grading that penalized '96.12' when expecting '96.124991…'", ambiguous specs and stochastic tasks ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)). An LLM judge with its own randomness adds a second source of variance; if you use one, fix its temperature and prompt, and check its agreement with human labels.
+
+<Figure
+  src="/blog/pass-k-agent-reliability/reliability-eval-harness.svg"
+  alt="Pipeline diagram. Task set (20-50 tasks from real failures with reference solutions) flows to a clean sandbox per trial (fresh database, files, mocks, pinned CPU, RAM and time limits), then to the agent run repeated n times with production prompt, tools, model and temperature, then to an outcome grader that checks final state such as a SQL row, then to per-task counts c out of n. These feed an estimators and gate box: pass^1, pass@k and pass^k formulas, standard error from per-task scores with paired comparisons, and a release gate that blocks on drops beyond noise and sends flaky or never-passing tasks to transcript review."
+  caption="A reliability eval in five stages. Isolation and outcome grading keep trials independent; the per-task counts drive every metric."
+/>
+
+## Which metric should gate a release?
+
+Pick the metric that matches how users experience the agent, then pick k from how often they repeat the same kind of request.
+
+| Product shape | Gate on | Why |
+| --- | --- | --- |
+| Customer support, booking, claims | pass^k, k = 4 to 8 | Every run reaches a customer; no one filters bad runs |
+| Agents that write to databases, tickets or payments | pass^k plus outcome checks on side effects | A single bad write costs more than a slow answer |
+| Coding agent with tests and human review | pass@k, k = number of attempts you actually run | A verifier picks the passing attempt |
+| Research or drafting assistant | pass@1 plus human rating | The human is the filter; consistency matters less |
+
+Anthropic's framing matches this: "pass@k for tools where one success matters, and pass^k for agents where consistency is essential" ([Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)).
+
+One more reason to track pass^k: it does not saturate as fast. Once pass@1 is near 90%, small consistency gains barely move it, but pass^8 still has room to show them. That keeps the eval useful after the easy wins.
+
+## What I would do
+
+If I were setting up evals for a production agent next week, this is the order I would follow.
+
+1. **Run every task 8 times from a clean sandbox, and store c and n per task.** Everything else is computed from those two numbers. Store the full transcript of each trial too; the flaky tasks are where you will read them.
+2. **Show pass^1 and pass^k side by side on the dashboard, with the standard error.** Two numbers stop the team from celebrating a pass@1 gain that came with a pass^k drop.
+3. **Triage by shape, not by score.** Tasks with c = 0 go to a task review (is the spec or grader broken?). Tasks with 0 < c < n go to a variance review (what differs between the passing and failing transcripts?).
+4. **Grade outcomes and side effects, not text.** For agents with write access, the grader should check that the right row changed and that nothing else did. This is the same discipline that makes guardrails work: in [AgentOverwatch](/projects/agentoverwatch) every tool call passes through a gateway that logs arguments and results, and that log doubles as the ground truth an outcome grader needs.
+5. **Gate on paired per-task differences.** A new prompt ships only if pass^k does not drop beyond its standard error on the same tasks, and no task moves from c = n to c < n without someone reading why.
+6. **Pin the environment.** Fix CPU, memory, timeouts and the judge model's settings, and record them with the score, so a 4-point swing can be traced to the agent rather than the cluster.
+
+Reliability also interacts with security. A flaky agent is harder to defend, because you cannot tell an injected deviation from ordinary variance; the containment patterns in [Prompt injection design patterns that hold under attack](/blog/prompt-injection-design-patterns) and the tool-level checks in [MCP tool poisoning: how a tool description steals your keys](/blog/mcp-tool-poisoning) work best when normal behavior is consistent enough that a deviation stands out. And consistency depends on inputs: an agent reading messy, contradictory records will vary between runs no matter how good the prompt is, which is the data side covered in [Is your data AI-ready?](/blog/is-your-data-ai-ready).
+
+The short version: pass@k tells you what the agent *can* do. pass^k tells you what your users will *get*. Measure both, and ship on the second.
