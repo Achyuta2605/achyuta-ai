@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="600" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#0f172a">A reliability eval: n isolated trials per task, graded on outcome</text>
+<text x="40" y="82" font-size="16" fill="#475569">The score you gate on is a per-task count c out of n, turned into pass^k with a standard error.</text>
+<rect x="40" y="120" width="170" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="125" y="152" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Task set</text>
+<text x="125" y="185" font-size="14" fill="#475569" text-anchor="middle">20-50 tasks from real</text>
+<text x="125" y="207" font-size="14" fill="#475569" text-anchor="middle">failures, each with a</text>
+<text x="125" y="229" font-size="14" fill="#475569" text-anchor="middle">reference solution</text>
+<rect x="280" y="120" width="170" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="365" y="152" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Clean sandbox</text>
+<text x="365" y="185" font-size="14" fill="#475569" text-anchor="middle">fresh DB, files, mocks</text>
+<text x="365" y="207" font-size="14" fill="#475569" text-anchor="middle">per trial; pinned CPU,</text>
+<text x="365" y="229" font-size="14" fill="#475569" text-anchor="middle">RAM and time limits</text>
+<rect x="520" y="120" width="170" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="605" y="152" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Agent run × n</text>
+<text x="605" y="185" font-size="14" fill="#475569" text-anchor="middle">same prompt, tools,</text>
+<text x="605" y="207" font-size="14" fill="#475569" text-anchor="middle">model and temperature</text>
+<text x="605" y="229" font-size="14" fill="#475569" text-anchor="middle">as production</text>
+<rect x="760" y="120" width="170" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="845" y="152" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Outcome grader</text>
+<text x="845" y="185" font-size="14" fill="#475569" text-anchor="middle">check final state</text>
+<text x="845" y="207" font-size="14" fill="#475569" text-anchor="middle">(e.g. SQL row exists),</text>
+<text x="845" y="229" font-size="14" fill="#475569" text-anchor="middle">not the agent's words</text>
+<rect x="1000" y="120" width="170" height="150" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="1085" y="152" font-size="17" font-weight="700" fill="#0f172a" text-anchor="middle">Per-task c / n</text>
+<text x="1085" y="185" font-size="14" fill="#475569" text-anchor="middle">e.g. task 7:</text>
+<text x="1085" y="207" font-size="14" fill="#475569" text-anchor="middle">c = 6, n = 8</text>
+<text x="1085" y="229" font-size="14" fill="#475569" text-anchor="middle"></text>
+<line x1="212" y1="195" x2="276" y2="195" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<line x1="452" y1="195" x2="516" y2="195" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<line x1="692" y1="195" x2="756" y2="195" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<line x1="932" y1="195" x2="996" y2="195" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1085 270 L1085 330 L600 330 L600 360" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="365" width="1080" height="150" rx="14" fill="#f0fdf4" stroke="#86efac"/>
+<text x="600" y="398" font-size="18" font-weight="700" fill="#15803d" text-anchor="middle">Estimators and gate</text>
+<text x="600" y="432" font-size="15" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b" text-anchor="middle">pass^1 = mean(c/n)  ·  pass@k = 1 − mean(C(n−c,k)/C(n,k))  ·  pass^k = mean(C(c,k)/C(n,k))</text>
+<text x="600" y="460" font-size="15" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b" text-anchor="middle">standard error from per-task scores; compare versions on paired per-task differences</text>
+<text x="600" y="488" font-size="15" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b" text-anchor="middle">gate: block release if pass^k drops beyond noise; review tasks with c = 0 or 0 &lt; c &lt; n</text>
+<text x="40" y="570" font-size="13" fill="#64748b">Practices from Anthropic "Demystifying evals for AI agents" (2026), Yao et al. τ-bench (2024), Miller "Adding error bars to evals" (2024).</text>
+</svg>

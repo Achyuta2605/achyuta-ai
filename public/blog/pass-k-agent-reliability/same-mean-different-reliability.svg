@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="640" fill="#ffffff"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#0f172a">Two agents, both 75% pass^1, very different pass^4</text>
+<text x="40" y="82" font-size="16" fill="#475569">pass^k is averaged per task, so it depends on how failures are spread, not just on the mean. Each cell is one trial: green passed, red failed.</text>
+<rect x="40" y="110" width="540" height="440" rx="14" fill="#fef2f2" stroke="#fecaca"/>
+<text x="60" y="142" font-size="19" font-weight="700" fill="#0f172a">Agent A: flaky everywhere</text>
+<text x="60" y="172" font-size="14" fill="#475569">4 tasks × 8 trials, c = successes out of n = 8</text>
+<text x="60" y="227" font-size="15" fill="#0f172a">Task 1</text>
+<rect x="130" y="208" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="164" y="208" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="198" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="232" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="266" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="300" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="334" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="368" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="418" y="227" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=6 → 15/70 = 0.21</text>
+<text x="60" y="289" font-size="15" fill="#0f172a">Task 2</text>
+<rect x="130" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="164" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="198" y="270" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="232" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="266" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="300" y="270" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="334" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="368" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="418" y="289" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=6 → 15/70 = 0.21</text>
+<text x="60" y="351" font-size="15" fill="#0f172a">Task 3</text>
+<rect x="130" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="164" y="332" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="198" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="232" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="266" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="300" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="334" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="368" y="332" width="28" height="28" rx="5" fill="#dc2626"/>
+<text x="418" y="351" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=6 → 15/70 = 0.21</text>
+<text x="60" y="413" font-size="15" fill="#0f172a">Task 4</text>
+<rect x="130" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="164" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="198" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="232" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="266" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="300" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="334" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="368" y="394" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="418" y="413" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=6 → 15/70 = 0.21</text>
+<text x="60" y="478" font-size="18" font-weight="700" fill="#0f172a">pass^1 = 75%   ·   pass^4 = 21%</text>
+<rect x="620" y="110" width="540" height="440" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+<text x="640" y="142" font-size="19" font-weight="700" fill="#0f172a">Agent B: one broken task</text>
+<text x="640" y="172" font-size="14" fill="#475569">4 tasks × 8 trials, c = successes out of n = 8</text>
+<text x="640" y="227" font-size="15" fill="#0f172a">Task 1</text>
+<rect x="710" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="744" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="778" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="812" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="846" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="880" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="914" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="948" y="208" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="998" y="227" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=8 → 70/70 = 1.00</text>
+<text x="640" y="289" font-size="15" fill="#0f172a">Task 2</text>
+<rect x="710" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="744" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="778" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="812" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="846" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="880" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="914" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="948" y="270" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="998" y="289" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=8 → 70/70 = 1.00</text>
+<text x="640" y="351" font-size="15" fill="#0f172a">Task 3</text>
+<rect x="710" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="744" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="778" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="812" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="846" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="880" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="914" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<rect x="948" y="332" width="28" height="28" rx="5" fill="#16a34a"/>
+<text x="998" y="351" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=8 → 70/70 = 1.00</text>
+<text x="640" y="413" font-size="15" fill="#0f172a">Task 4</text>
+<rect x="710" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="744" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="778" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="812" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="846" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="880" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="914" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<rect x="948" y="394" width="28" height="28" rx="5" fill="#dc2626"/>
+<text x="998" y="413" font-size="13" font-family="JetBrains Mono,Consolas,monospace" fill="#1e293b">c=0 → 0/70 = 0.00</text>
+<text x="640" y="478" font-size="18" font-weight="700" fill="#0f172a">pass^1 = 75%   ·   pass^4 = 75%</text>
+<text x="60" y="520" font-size="14" fill="#7f1d1d">Every task is a coin flip for users. Fix: variance (prompt, tools, state).</text>
+<text x="640" y="520" font-size="14" fill="#1e3a8a">Three tasks are solid; one is broken or impossible. Fix: that one task.</text>
+<text x="40" y="600" font-size="13" fill="#64748b">Unbiased per-task estimate of pass^k is C(c,k)/C(n,k) (Yao et al., τ-bench, 2024). With c = 6 of 8: C(6,4)/C(8,4) = 15/70 ≈ 0.21, lower than (6/8)^4 ≈ 0.32 would suggest.</text>
+</svg>
