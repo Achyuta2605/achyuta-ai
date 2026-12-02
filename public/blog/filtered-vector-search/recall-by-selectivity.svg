@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="700" fill="#ffffff"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#0f172a">Recall@10 as the filter gets more selective (1M vectors, hnsw_ef = 64)</text>
+<text x="40" y="82" font-size="16" fill="#475569">Qdrant benchmark on deep-image-96, 500 queries per filter, against exact brute force. Labels under bars: reported query latency.</text>
+<line x1="110" x2="1160" y1="590.0" y2="590.0" stroke="#e2e8f0"/><text x="98" y="595.0" font-size="14" fill="#475569" text-anchor="end">0%</text>
+<line x1="110" x2="1160" y1="485.0" y2="485.0" stroke="#e2e8f0"/><text x="98" y="490.0" font-size="14" fill="#475569" text-anchor="end">25%</text>
+<line x1="110" x2="1160" y1="380.0" y2="380.0" stroke="#e2e8f0"/><text x="98" y="385.0" font-size="14" fill="#475569" text-anchor="end">50%</text>
+<line x1="110" x2="1160" y1="275.0" y2="275.0" stroke="#e2e8f0"/><text x="98" y="280.0" font-size="14" fill="#475569" text-anchor="end">75%</text>
+<line x1="110" x2="1160" y1="170.0" y2="170.0" stroke="#e2e8f0"/><text x="98" y="175.0" font-size="14" fill="#475569" text-anchor="end">100%</text>
+<rect x="130" y="325.82" width="60" height="264.18" rx="4" fill="#94a3b8"/>
+<text x="160" y="317.82" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">62.9%</text>
+<text x="160" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.6 ms</text>
+<rect x="202" y="174.62" width="60" height="415.38" rx="4" fill="#2563eb"/>
+<text x="232" y="166.62" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">98.9%</text>
+<text x="232" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">4.4 ms</text>
+<rect x="274" y="191.83999999999997" width="60" height="398.16" rx="4" fill="#16a34a"/>
+<text x="304" y="183.83999999999997" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">94.8%</text>
+<text x="304" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.2 ms</text>
+<text x="232" y="636" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">One keyword, 20%</text>
+<rect x="390" y="503.48" width="60" height="86.52" rx="4" fill="#94a3b8"/>
+<text x="420" y="495.48" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">20.6%</text>
+<text x="420" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.7 ms</text>
+<rect x="462" y="177.98000000000002" width="60" height="412.02" rx="4" fill="#2563eb"/>
+<text x="492" y="169.98000000000002" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">98.1%</text>
+<text x="492" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">4.3 ms</text>
+<rect x="534" y="174.2" width="60" height="415.8" rx="4" fill="#16a34a"/>
+<text x="564" y="166.2" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">99.0%</text>
+<text x="564" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.1 ms</text>
+<text x="492" y="636" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">One keyword, 10%</text>
+<rect x="650" y="589.58" width="60" height="1.5" rx="4" fill="#94a3b8"/>
+<text x="680" y="581.58" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">0.1%</text>
+<text x="680" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.6 ms</text>
+<rect x="722" y="305.66" width="60" height="284.34" rx="4" fill="#2563eb"/>
+<text x="752" y="297.66" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">67.7%</text>
+<text x="752" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">4.7 ms</text>
+<rect x="794" y="170.83999999999997" width="60" height="419.16" rx="4" fill="#16a34a"/>
+<text x="824" y="162.83999999999997" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">99.8%</text>
+<text x="824" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.0 ms</text>
+<text x="752" y="636" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">One keyword, 1%</text>
+<rect x="910" y="218.72000000000003" width="60" height="371.28" rx="4" fill="#94a3b8"/>
+<text x="940" y="210.72000000000003" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">88.4%</text>
+<text x="940" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.7 ms</text>
+<rect x="982" y="175.88" width="60" height="414.12" rx="4" fill="#2563eb"/>
+<text x="1012" y="167.88" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">98.6%</text>
+<text x="1012" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">3.5 ms</text>
+<rect x="1054" y="174.2" width="60" height="415.8" rx="4" fill="#16a34a"/>
+<text x="1084" y="166.2" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">99.0%</text>
+<text x="1084" y="610" font-size="12.5" fill="#64748b" text-anchor="middle">1.2 ms</text>
+<text x="1012" y="636" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">Correlated, 10%</text>
+<rect x="110" y="660" width="16" height="16" rx="3" fill="#94a3b8"/><text x="134" y="673" font-size="15" fill="#0f172a">Plain HNSW + filter</text>
+<rect x="440" y="660" width="16" height="16" rx="3" fill="#2563eb"/><text x="464" y="673" font-size="15" fill="#0f172a">Plain HNSW + ACORN</text>
+<rect x="770" y="660" width="16" height="16" rx="3" fill="#16a34a"/><text x="794" y="673" font-size="15" fill="#0f172a">Filterable HNSW (extra edges)</text>
+</svg>

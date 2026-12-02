@@ -41,6 +41,7 @@ export const topics = {
   "enterprise-ai": { name: "AI in the enterprise", blurb: "Why companies struggle to adopt AI, and how the teams that succeed do it." },
   agents: { name: "Agents", blurb: "How agents work inside: nodes, tools, loops and multi-agent systems." },
   "ai-security": { name: "AI security", blurb: "Prompt injection, poisoned tools and runaway agents." },
+  retrieval: { name: "Retrieval", blurb: "Vector search, indexes and retrieval internals for RAG and agents." },
   "healthcare-ai": { name: "Healthcare AI", blurb: "AI in healthcare and life sciences." },
 } as const;
 export type TopicSlug = keyof typeof topics;
