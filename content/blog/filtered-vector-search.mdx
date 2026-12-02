@@ -1,0 +1,162 @@
+---
+title: "Filtered vector search: why HNSW loses results with filters"
+description: "Why adding a metadata filter to HNSW vector search silently drops results and recall, and how pgvector, Qdrant, Weaviate and the ACORN paper each fix it."
+date: "2026-12-02"
+topic: "retrieval"
+featured: false
+keywords: ["filtered vector search", "HNSW metadata filtering", "pre-filtering vs post-filtering", "ACORN filtered search", "pgvector iterative index scan", "Qdrant filterable HNSW", "Weaviate ACORN", "multi-tenant RAG retrieval", "vector search recall"]
+tldr: "HNSW indexes are built without your metadata, so a WHERE clause either runs after the search (post-filtering, which under-fills results: pgvector returns about 4 rows on average for a 10% filter at its default ef_search of 40) or prunes the graph walk, which disconnects it when the filter is selective. The fixes are filter-aware traversal: extra graph edges per payload value (Qdrant), two-hop expansion past non-matching nodes (ACORN, now default in Weaviate), iterative scans (pgvector 0.8+), plus a planner that switches to exact search for small filtered sets."
+faq:
+  - q: "Why does my vector search return fewer results than LIMIT when I add a WHERE clause?"
+    a: "Most approximate indexes apply the filter after the index scan. In pgvector, HNSW collects ef_search candidates (40 by default) and then drops rows that fail the filter, so a filter matching 10% of rows leaves about 4 results on average. Turn on iterative index scans (pgvector 0.8.0+) or raise ef_search."
+  - q: "What is the difference between pre-filtering and post-filtering in vector search?"
+    a: "Pre-filtering computes the set of rows that match the metadata filter first, then searches only those vectors, which is exact but can degrade into brute force on broad filters. Post-filtering runs the vector search first and filters the results, which is fast but under-fills or misses matches when the filter is selective or unrelated to the query."
+  - q: "What is ACORN in vector search?"
+    a: "ACORN is a filtered-search method from Stanford and UC Berkeley researchers (Patel, Guestrin, Kraft, Zaharia, 2024). During HNSW traversal it only scores neighbors that pass the filter and, when neighbors fail, expands to neighbors of neighbors so the walk stays connected. The paper reports 2-1,000x higher throughput at fixed recall than prior methods. Weaviate uses an ACORN-based strategy by default since v1.34; Qdrant offers it as an opt-in query parameter."
+  - q: "Should I use one shared vector index or a partition per tenant?"
+    a: "pgvector's documentation warns that sharing an approximate index between tenants lets one tenant's vectors affect another tenant's recall and speed, and recommends list partitioning or separate tables for isolation. Qdrant offers a tenant-aware payload index (is_tenant). If tenants are few and large, partition; if they are many and small, use a tenant index with exact search below a size threshold."
+  - q: "How do I test recall for filtered vector search?"
+    a: "Bucket real queries by filter selectivity (for example above 20%, 1-20%, below 1%) and by whether the filter correlates with the query, compute exact top-k with brute force inside each filtered set, and report Recall@k per bucket. A single average hides the buckets where recall collapses."
+---
+
+Every production retrieval system eventually adds a `WHERE` clause. A RAG app filters chunks by `tenant_id` so one customer never sees another's documents. An agent filters by `document_type = 'contract'` or `date > 2025-01-01`. A healthcare assistant filters by the clinical area the user is allowed to see. The vector index underneath, almost always HNSW, was built without knowing any of that metadata, and that mismatch causes a quiet failure: the query returns fewer results than you asked for, or the right results get skipped, and nothing errors.
+
+This post explains exactly where filtered vector search breaks, with numbers from pgvector, Qdrant, Weaviate and the ACORN paper, and how each system fixes it. The short version: where you apply the filter decides whether you lose rows, lose recall, or lose speed, and the fix is a filter-aware graph walk plus a planner that knows when to stop using the graph.
+
+## Why does adding a WHERE clause to vector search return fewer results?
+
+Start with the most common setup, Postgres with pgvector. HNSW (Hierarchical Navigable Small World) is a graph index: each vector is a node linked to a few near neighbors, and a query walks the graph greedily toward the query vector. The size of the walk's candidate list is `hnsw.ef_search`, which defaults to 40.
+
+The pgvector README states the consequence directly: "With approximate indexes, filtering is applied *after* the index is scanned. If a condition matches 10% of rows, with HNSW and the default `hnsw.ef_search` of 40, only 4 rows will match on average" ([pgvector README, Filtering](https://github.com/pgvector/pgvector#filtering)). Ask for `LIMIT 10`, get about 4.
+
+```sql
+-- Looks like "top 10 for tenant 42". Actually: top 40 overall, then filter.
+SELECT id, content
+FROM chunks
+WHERE tenant_id = 42
+ORDER BY embedding <=> $1
+LIMIT 10;
+```
+
+This is **post-filtering**: run the approximate search, then drop rows that fail the predicate. **Selectivity** is the fraction of rows that pass the filter (10% here). The lower the selectivity, the more of the candidate list gets thrown away.
+
+Under-filling is the visible symptom. The invisible one is worse: even when you over-fetch enough rows to fill the limit, the walk was guided toward vectors near the query regardless of the filter, so if the matching rows sit in a different region of the space, they never become candidates at all.
+
+<Figure
+  src="/blog/filtered-vector-search/three-filter-strategies.svg"
+  alt="Three horizontal lanes. Lane 1, post-filter: unfiltered HNSW search with ef_search 40 returns 40 candidates, the WHERE clause keeps about 4, fewer than the 10 requested. Lane 2, pre-filter: a B-tree or payload index finds all 100k matching row ids, builds an allow-list, then runs an exact scan if small or a masked graph walk if large. Lane 3, in-graph filter: a filter-aware graph walk checks each neighbor against the allow-list and reaches past non-matching nodes using extra edges per value or two-hop expansion, returning 10 rows with recall near exact search."
+  caption="Where the filter runs decides the failure mode: too few rows (post-filter), brute-force cost or a disconnected graph (pre-filter), or extra build/query work (in-graph)."
+/>
+
+## What are pre-filtering and post-filtering, and where does each break?
+
+The two classic strategies fail in opposite directions.
+
+**Post-filtering** over-fetches and filters. Qdrant's engineering team summarizes the tuning problem: "undershoot and you return too little, overshoot and you drift back toward the brute-force work" ([Qdrant, *Pre-filtering vs post-filtering*, August 2026](https://qdrant.tech/blog/pre-filtering-vs-post-filtering/)). The ACORN paper models its expected cost as O(log n + K/s), where K is the number of results and s the selectivity, with a worst case of O(n) when the matching vectors are far from the query ([Patel et al., *ACORN*, 2024](https://arxiv.org/abs/2403.04871)). In their experiments, post-filtering "fails to obtain high recall" when the filter is unrelated to the query.
+
+**Pre-filtering** computes the matching set first, usually from a regular index (a B-tree in Postgres, a payload index in Qdrant, an inverted index in Weaviate), then searches only those vectors. If the set is small, an exact scan over it is both fast and perfectly accurate. The paper models this cost as O(sn + K): it grows linearly with the number of matching rows, so a broad filter on a large collection "scales poorly." Qdrant puts it as "a broad filter degrades into brute force."
+
+The obvious middle ground, walking the HNSW graph but refusing to step on nodes that fail the filter, has its own failure, and it is the one most people have never heard of.
+
+## Why does a restrictive filter break the HNSW graph?
+
+HNSW keeps each node's degree small on purpose. Qdrant's ACORN write-up measured a 1M-point collection built with `m = 16` and found about 21 links per node on the bottom layer. Filter out 96% of the points and the remaining matches have "fewer than one link per node" on average ([Qdrant, *Filtered vector search with ACORN*, August 2026](https://qdrant.tech/articles/filtered-vector-search-acorn/)). The graph restricted to matching nodes is no longer one connected graph; it is many small islands.
+
+A greedy walk that skips failing neighbors then dead-ends. Weaviate's research team describes the extreme case: with a filter that excludes the region around the query, "it is possible that there is no path at all from the entry point" to the matching vectors ([Weaviate, *How we speed up filtered vector search with ACORN*, November 2024](https://weaviate.io/blog/speed-up-filtered-vector-search)). The alternative, visiting failing nodes but never returning them (Weaviate calls this "sweeping"), keeps the graph connected but wastes distance computations on vectors that can never be results.
+
+Two properties of the filter decide how bad this gets:
+
+- **Selectivity**: how many rows pass. Low selectivity means sparse islands.
+- **Correlation**: whether the passing rows are near the query. A filter like `category = 'cardiology'` on a cardiology question is positively correlated, so matches are where the walk is heading anyway. A filter like "only documents this user owns" is usually uncorrelated with the question's meaning, and a negatively correlated filter puts the matches far from where greedy search goes. The ACORN paper builds its benchmarks around exactly these no-, positive- and negative-correlation workloads.
+
+<Figure
+  src="/blog/filtered-vector-search/filter-breaks-graph.svg"
+  alt="Two panels showing the same small HNSW layer-0 graph. Green nodes pass the filter, white nodes fail. Left panel: the entry node passes but both its neighbors fail, so a walk that skips failing nodes stops immediately and never reaches the nearest matching node. Right panel: two-hop expansion reads the neighbors of failing neighbors, keeps only the passing ones, and follows dashed green arcs from the entry to a passing node and then to the nearest match."
+  caption="Pruning failing nodes disconnects the walk. Two-hop expansion (ACORN-1) reads through them without scoring them, so the search stays connected with no index change."
+/>
+
+## What does the ACORN paper actually change?
+
+ACORN (Patel, Guestrin, Kraft and Zaharia, Stanford and UC Berkeley, 2024) frames the goal as **predicate subgraph traversal**: search only the part of the graph that passes the filter, while making sure that part stays navigable. The ideal is an "oracle partition index", a separate HNSW built for every possible filter, which is impossible when filters are arbitrary (regex on captions, date ranges, keyword lists). ACORN approximates it in two variants:
+
+- **ACORN-γ** builds a denser graph: each node collects M·γ neighbor candidates instead of M, so that after filtering roughly M passing neighbors remain. A compression step (parameter M_β) keeps the extra memory in check. At query time, the search only scores neighbors that pass the predicate.
+- **ACORN-1** builds a standard HNSW graph and moves the work to query time: at each visited node it considers one-hop and two-hop neighbors, filters them, and truncates to M.
+
+The paper's headline is "2-1,000× higher throughput at a fixed recall" than prior methods, with over 1,000× on a 25-million-vector LAION dataset. The cost is measurable and modest for the query-time variant: ACORN-γ takes at most 11× HNSW's build time and 1.3× its index size; ACORN-1 is at most 1.25× the index size and builds 9-53× faster than ACORN-γ, at about 1.5-5× lower throughput. To reach Recall@10 of 0.8 on SIFT1M, the paper counts 398 distance computations for the oracle partition index, 611 for ACORN-γ, 1,000 for ACORN-1 and 1,838 for HNSW post-filtering ([arXiv 2403.04871](https://arxiv.org/abs/2403.04871)).
+
+The practical takeaway is that ACORN-1 needs no re-indexing, which is why both Weaviate and Qdrant shipped variants of it.
+
+## How do pgvector, Qdrant and Weaviate handle filters today?
+
+| | pgvector | Qdrant | Weaviate |
+|---|---|---|---|
+| Default behavior | Post-filter after HNSW scan | Query planner picks payload index, filterable HNSW, or full scan | Allow-list from inverted index, ACORN traversal (default since v1.34) |
+| Small filtered set | B-tree index on filter column gives exact search | Exact scan below `full_scan_threshold` | Flat (brute-force) search below a per-collection cutoff |
+| Build-time fix | Partial index or list partitioning | Extra HNSW edges per indexed payload value | None (vanilla HNSW) |
+| Query-time fix | Iterative index scans (0.8.0+) | `acorn` search parameter (opt-in) | Two-hop expansion + entry points seeded from the filter |
+| Tenant isolation | Partitions or separate tables | `is_tenant` payload index | [Multi-tenancy](https://weaviate.io/blog/weaviate-multi-tenancy-architecture-explained) (tenant per shard) |
+
+**pgvector** added iterative index scans in 0.8.0. With `SET hnsw.iterative_scan = strict_order` (exact distance order) or `relaxed_order` (better recall, slightly out of order), the scan keeps pulling more of the index until enough rows pass the filter or it hits `hnsw.max_scan_tuples`, 20,000 by default. For a filter column with a few distinct values, the README recommends a partial HNSW index per value; for many values, partitioning. For multi-tenant apps it warns that "sharing an approximate index between tenants means vectors from one tenant can affect recall (and speed) for other tenants" ([pgvector README](https://github.com/pgvector/pgvector#iterative-index-scans)).
+
+**Qdrant** attacks the problem at build time. Its filterable HNSW "extends the HNSW graph with additional edges based on indexed payload values", linking points that share a value so each value's subgraph stays connected ([Qdrant docs, Indexing](https://qdrant.tech/documentation/manage-data/indexing/)). A query planner estimates how many points the filter matches and chooses: below `full_scan_threshold` (measured in kilobytes of vectors; the docs example uses 10000, and 1 KB is roughly one 256-dimension vector) it scans the payload-index matches exactly, above it uses the graph. The catch is ordering: the docs say payload indexes "should be created before ingesting data", because the extra edges are only built when the HNSW graph is built after the payload index exists. Add a payload index later and you must rebuild the graph. ACORN is available as an opt-in per-query parameter since v1.16.
+
+**Weaviate** builds an allow-list from its inverted index, then walks the HNSW graph. Since v1.34 the default `filterStrategy` is `acorn`: it follows normal edges while neighbors pass, expands two hops only when a connecting node fails, and seeds extra entry points at layer 0 that already match the filter. It deliberately does not change index construction, so "ACORN can be enabled without any requirement to reindex existing data" ([Weaviate docs, Filtering](https://docs.weaviate.io/weaviate/concepts/filtering)). Weaviate reports up to about 10× higher throughput than sweeping on low-correlation filters, while sweeping remains faster on highly correlated filters.
+
+## What do the benchmarks say about recall at different selectivities?
+
+Qdrant's August 2026 benchmark is the clearest public comparison because it reports recall and latency together: 1M `deep-image-96` vectors, 500 queries per filter, Recall@10 against exact brute force, `hnsw_ef = 64`, Qdrant v1.18.2.
+
+<Figure
+  src="/blog/filtered-vector-search/recall-by-selectivity.svg"
+  alt="Grouped bar chart of Recall@10 for four filters. One keyword matching 20%: plain HNSW with filter 62.9%, plain HNSW with ACORN 98.9%, filterable HNSW 94.8%. One keyword 10%: 20.6%, 98.1%, 99.0%. One keyword 1%: 0.1%, 67.7%, 99.8%. Correlated 10%: 88.4%, 98.6%, 99.0%. Latencies are about 1.6-1.7 ms for plain, 3.5-4.7 ms with ACORN, and 1.0-1.2 ms for filterable HNSW."
+  caption="Data: Qdrant, Filtered vector search with ACORN (August 2026). Plain HNSW collapses as the filter narrows; per-value edges hold recall at the lowest latency for single filters."
+/>
+
+Three things stand out. Plain HNSW with a 1% filter returns essentially nothing correct (0.1% recall) while reporting a normal 1.6 ms latency, which is why this bug survives code review. A correlated filter hides the problem (88.4% at 10%), so tests written with "natural" filters can pass while tenant filters fail. And ACORN-1 costs latency: Qdrant measured "5.4x latency on the 20% filter and 6.7x on the 4% intersection" when the planner stays on the graph.
+
+Combined filters are where per-value edges stop helping, because Qdrant builds edges per field value, not per combination. For two keywords intersecting at 4%, filterable HNSW alone reached 63.7% recall; ACORN plus the planner reached 99.9% at 13.9 ms. Turning ACORN on "never lowered recall in any of our runs," the authors report, but they still advise leaving it off by default and enabling it for the queries that need it ([Qdrant](https://qdrant.tech/articles/filtered-vector-search-acorn/)).
+
+## Why does this matter for multi-tenant RAG and agents?
+
+In a RAG system, the metadata filter is often an access-control rule, not a relevance hint. That changes the stakes in both directions:
+
+- If the permission filter is applied after retrieval and results are under-filled, the model answers from 4 chunks instead of 10 and quality drops without any error.
+- If someone "fixes" recall by retrieving without the filter and trimming later in application code, a bug in that trimming step leaks another tenant's documents into the prompt.
+
+Agents make this sharper, because the retrieval call is chosen by the model and the filter arguments come from the model's tool call. The safer design is to set tenant and permission filters inside the retrieval tool, from the authenticated session, rather than trusting filter arguments the agent wrote; that is the same containment idea covered in [Prompt injection design patterns that hold under attack](/blog/prompt-injection-design-patterns). A gateway like [AgentOverwatch](/projects/agentoverwatch), which logs every tool call with its full arguments and can block arguments that match a policy, makes it possible to audit which filters an agent actually sent. The vector database then has to honor the filter with high recall, which is exactly the property this post is about. Tool definitions that describe a retrieval filter are also an attack surface, as shown in [MCP tool poisoning](/blog/mcp-tool-poisoning).
+
+## How do you test filtered recall in your own system?
+
+A single average recall number hides the failure, so measure per bucket of selectivity and correlation. Compute exact top-k inside each filtered set as ground truth:
+
+```python
+import numpy as np
+
+def filtered_recall(index_search, vectors, meta, queries, filters, k=10):
+    """Recall@k per filter, against exact search inside the filtered set."""
+    rows = []
+    for q, f in zip(queries, filters):
+        mask = f(meta)                          # boolean array over the corpus
+        ids = np.flatnonzero(mask)
+        if len(ids) == 0:
+            continue
+        d = vectors[ids] @ q                    # cosine on normalized vectors
+        truth = set(ids[np.argsort(-d)[:k]])
+        got = set(index_search(q, f, k))        # your DB call with the filter
+        rows.append({"selectivity": mask.mean(),
+                     "recall": len(truth & got) / min(k, len(ids)),
+                     "returned": len(got)})
+    return rows  # group by selectivity bucket before averaging
+```
+
+Report Recall@k and the number of rows returned for buckets such as above 20%, 1-20% and below 1%, and run the same buckets with filters drawn from real traffic (tenant ids, permission sets), not just category filters that correlate with the query. The eval discipline from [pass@k vs pass^k](/blog/pass-k-agent-reliability) applies: use enough queries per bucket that the standard error is smaller than the regression you want to catch.
+
+## What I would do
+
+1. **Find out where your database applies the filter.** If it is pgvector with default settings, assume post-filtering and turn on `hnsw.iterative_scan` today; it is a session setting, not a migration.
+2. **Treat tenant and permission filters as a design input, not a query detail.** For a handful of large tenants, partition (pgvector partitions, Weaviate multi-tenancy). For many small tenants, use a tenant-aware index (Qdrant `is_tenant`) and let the planner use exact search under the size threshold, where it is both correct and fast.
+3. **Create payload indexes before ingesting** in Qdrant, for every field you will filter on. Rebuilding the graph later on a large collection is slow and expensive.
+4. **Turn on ACORN-style traversal only for the queries that need it**: combined filters and uncorrelated low-selectivity filters. It buys recall with 3-7× latency on the graph path, so it should not be a global default on a latency-sensitive endpoint unless your benchmarks say so.
+5. **Add a recall-per-selectivity test to CI** with the harness above, including a sub-1% bucket. A filter that returns 0.1% recall at normal latency is the kind of failure only a test catches.
+
+The general lesson is that approximate indexes make an accuracy trade you did not explicitly agree to, and metadata filters move that trade in ways average metrics do not show. Knowing which of the three filter positions your stack uses is the difference between a retrieval layer you can reason about and one that silently gets worse as you add customers.
