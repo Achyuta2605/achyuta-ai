@@ -42,6 +42,7 @@ export const topics = {
   agents: { name: "Agents", blurb: "How agents work inside: nodes, tools, loops and multi-agent systems." },
   "ai-security": { name: "AI security", blurb: "Prompt injection, poisoned tools and runaway agents." },
   retrieval: { name: "Retrieval", blurb: "Vector search, indexes and retrieval internals for RAG and agents." },
+  "llm-serving": { name: "LLM serving", blurb: "Inference internals: KV cache, prompt caching, batching and the cost of tokens." },
   "healthcare-ai": { name: "Healthcare AI", blurb: "AI in healthcare and life sciences." },
 } as const;
 export type TopicSlug = keyof typeof topics;

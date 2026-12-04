@@ -1,0 +1,187 @@
+---
+title: "Prompt caching for AI agents: why cache hit rate sets your bill"
+description: "How prompt caching works under the hood (prefix hashes, KV-cache reuse), what it saves an agent loop, and the small mistakes that silently turn it off."
+date: "2026-12-04"
+topic: "llm-serving"
+featured: false
+keywords: ["prompt caching", "KV cache hit rate", "prompt caching for agents", "Anthropic cache_control breakpoints", "OpenAI prompt caching", "vLLM automatic prefix caching", "SGLang RadixAttention", "LLM cost optimization", "context engineering"]
+tldr: "Agents re-send their whole context on every turn, so input tokens dominate the bill, and prompt caching lets the provider reuse the attention KV cache for a prefix it has already processed. A cache hit costs 0.1x the input price on most Claude models, but the match is an exact hash of the prefix: one timestamp, reordered JSON key or edited tool definition early in the prompt changes every key after it. In a 30-turn example, a stable prefix cuts input cost about 6x, while caching with a changing value near the top costs 25% more than no caching at all."
+faq:
+  - q: "What is prompt caching in LLM APIs?"
+    a: "Prompt caching stores the attention key/value tensors (the KV cache) computed for a prompt prefix, so a later request that starts with exactly the same tokens skips recomputing them. Providers bill those reused tokens at a discount: on most Claude models a cache read is 0.1x the base input price, and OpenAI describes cached input as discounted up to 95%."
+  - q: "Why is my prompt cache hit rate low?"
+    a: "The usual causes are content that changes near the start of the prompt (timestamps, request ids, per-user data in the system prompt), non-deterministic serialization such as JSON with unstable key order, tool lists that change between turns, a breakpoint placed on a block that changes every request, prompts below the minimum cacheable length, and requests that arrive after the cache lifetime (5 minutes by default on Claude)."
+  - q: "Does prompt caching change the model's output?"
+    a: "No. A cache hit reuses the exact KV tensors the model would have computed for the same tokens, so it changes cost and time to first token, not the prompt the model sees. What can change output is the restructuring you do to get hits, for example moving the current date from the system prompt to the latest user message."
+  - q: "How do I measure prompt cache hit rate?"
+    a: "Read the usage fields on every response. On Claude, hit rate is cache_read_input_tokens divided by the sum of cache_read_input_tokens, cache_creation_input_tokens and input_tokens. On OpenAI, use usage.input_tokens_details.cached_tokens divided by total input tokens. Track it per agent and per step, not as one global average."
+  - q: "Is prompt caching the same as semantic caching?"
+    a: "No. Semantic caching returns a stored answer for a similar question and skips the model call. Prompt caching still runs the model on every request; it only skips recomputing an identical prefix, so answers stay fresh and correct for the new suffix."
+---
+
+An agent does not send one prompt. It sends the same prompt again and again, a little longer each time: tool definitions, system prompt, the task, then every tool call and tool result so far, plus the newest step. The model only writes a few hundred tokens per turn, but it reads the whole history every turn. Manus, which runs a general-purpose agent in production, reported that its "average input-to-output token ratio is around 100:1" and called the KV-cache hit rate "the single most important metric for a production-stage AI agent" ([Manus, Context Engineering for AI Agents](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus)).
+
+This post explains how prompt caching actually decides a hit, what it saves an agent loop with real list prices, and the small, common mistakes that quietly turn it off. The short version: the cache key is a hash of the exact prefix, so cost control for agents is mostly about keeping the beginning of the context byte-for-byte stable.
+
+## What does prompt caching actually cache?
+
+Every transformer request has two phases. **Prefill** reads all input tokens in parallel and computes, for every layer, the attention keys and values of each token: the **KV cache**. **Decode** then generates output one token at a time, reusing that KV cache. Prefill cost grows with input length, which is why long contexts are expensive and slow to the first token.
+
+Because a token's keys and values depend only on the tokens before it, two requests that start with the same tokens produce identical KV tensors for that shared prefix. Prompt caching keeps those tensors around for a while and, when a new request starts with the same prefix, loads them instead of recomputing them. Only the new suffix is prefilled.
+
+That is different from semantic caching, which stores answers. Prompt caching still runs the model on every request; it only skips repeated work. The output does not change, because the model sees exactly the same tokens.
+
+## How does a provider decide it is a cache hit?
+
+Every implementation below uses the same core idea: a chain of hashes over the prefix, where each key covers its own tokens plus everything before it.
+
+- **Claude API.** You mark a block with `cache_control`, and that writes "exactly one cache entry: a hash of the prefix ending at that block." Because "the hash is cumulative," changing any block at or before the breakpoint produces a different hash. The prefix order is fixed: `tools`, then `system`, then `messages`. On a later request, the API checks the hash at your breakpoint and, if it misses, walks backward up to 20 blocks looking for an entry a previous request wrote ([Anthropic, Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)).
+- **OpenAI API.** Caching is automatic: "Prompt caching is enabled by default for supported OpenAI models." Requests are routed using "a hash of the initial tokens after the hidden OpenAI content, including tool definitions when present," and "Cache reuse requires the entire rendered prefix to match" ([OpenAI, Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching.md)).
+- **vLLM (self-hosted).** Automatic prefix caching splits the KV cache into fixed-size blocks and hashes "each kv-cache block by the tokens in the block and the tokens in the prefix before the block." The hash includes the parent block's hash, the block's tokens, and extra keys "such as LoRA IDs, multi-modality input hashes ..., and cache salts to isolate caches in multi-tenant environments." It only caches full blocks ([vLLM, Automatic Prefix Caching](https://docs.vllm.ai/en/latest/design/prefix_caching.html)).
+- **SGLang (self-hosted).** RadixAttention "retains the KV cache for both prompts and generation results in a radix tree," with LRU eviction plus cache-aware scheduling, and the LMSYS team reported "up to 5 times higher throughput compared to existing systems, namely Guidance and vLLM" on their benchmarks at the time ([LMSYS, SGLang and RadixAttention](https://lmsys.org/blog/2024-01-17-sglang/); paper [arXiv:2312.07104](https://arxiv.org/abs/2312.07104)).
+
+<Figure
+  src="/blog/prompt-caching-for-agents/prefix-hash-matching.svg"
+  alt="Three agent requests drawn as rows of blocks: tools, system, user 1, assistant with tool_use, tool_result, assistant 2. Request 1 prefills and writes the first four blocks. Request 2 reads the first four from cache and prefills only the two new blocks. Request 3 has a clock value in the system block, so the system block and every block after it miss and are prefilled again. Below, a key chain shows k1 = H(tools), k2 = H(k1, system), k3 = H(k2, user 1), k4 = H(k3, asst + tool_use)."
+  caption="Cache keys are chained hashes of the prefix. A change in one block changes every key after it, so the position of a changing value decides how much you lose."
+/>
+
+The consequence of chained hashes is the whole story of this post. A cache does not find "the parts that did not change." It finds the longest prefix that is identical, token for token, and stops at the first difference. A timestamp in the second block throws away everything after the first block.
+
+## How much does prompt caching save an agent loop?
+
+The pricing is published. On the Claude API, a cache write with the default 5-minute lifetime costs 1.25x the base input price, a write with a 1-hour lifetime costs 2x, and a cache read costs 0.1x, with lower read multipliers on some newer models (0.05x on Claude Opus 5.5 and Sonnet 5.5) ([Anthropic pricing table in the prompt caching docs](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pricing)). For Claude Sonnet 4.6 that is:
+
+| Token type | Price per million tokens |
+| --- | --- |
+| Base input | $3.00 |
+| Cache write, 5-minute TTL | $3.75 |
+| Cache write, 1-hour TTL | $6.00 |
+| Cache read (hit or refresh) | $0.30 |
+| Output | $15.00 |
+
+OpenAI states that reused tokens are "discounted up to 95%," and for GPT-5.6 and later lists cache reads at "0.1× the ordinary input rate" with paid cache writes as well ([OpenAI, Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching.md)).
+
+Now a worked example. Take an agent with 10,000 tokens of tool definitions and system prompt, where each turn appends about 2,000 tokens (a tool call, its result, and the next assistant step), and run it for 30 turns with 300 output tokens per turn. Across the run the agent sends 1.17 million input tokens. I computed three cases with the Sonnet 4.6 prices above:
+
+1. **No caching:** 1.17M tokens at $3.00/MTok = **$3.51** of input.
+2. **Stable prefix, one breakpoint at the end of each request:** each turn reads the previous request's prefix from cache and writes only the new 2,000 tokens. About 94% of input tokens are cache reads, and input costs **$0.59**.
+3. **Caching turned on, but a timestamp in the system prompt:** the prefix hash changes every request, so every request pays a full cache write at 1.25x and never gets a read: **$4.39**.
+
+Output costs $0.14 in all three cases, which shows how lopsided agent economics are. Manus gave the same order of magnitude from its own numbers: with Claude Sonnet, "cached input tokens cost 0.30 USD/MTok, while uncached ones cost 3 USD/MTok—a 10x difference" ([Manus](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus)).
+
+<Figure
+  src="/blog/prompt-caching-for-agents/agent-run-cost.svg"
+  alt="Horizontal bar chart of input cost for one 30-turn agent run at Claude Sonnet 4.6 list prices. No caching: $3.51. Stable prefix with a breakpoint at the end: $0.59, with 94% of input tokens read from cache. Caching on but a timestamp in the system prompt: $4.39, because every request rewrites the cache at 1.25x. Output adds $0.14 in every case."
+  caption="Same agent, same tokens. A stable prefix makes input about 6x cheaper; a changing value early in the prompt makes caching cost 25% more than not caching."
+/>
+
+The third case is the one to remember. Caching is not free insurance. If your hit rate is near zero, you pay the write premium on every request.
+
+## What silently breaks the cache in agent loops?
+
+None of these produce an error. The request succeeds, the answer is fine, and the bill goes up.
+
+| Mistake | Why it misses | Fix |
+| --- | --- | --- |
+| Current time, request id or user name in the system prompt | Changes the hash of the system block and everything after it | Put dynamic values in the latest user message |
+| JSON serialized with unstable key order | Same data, different tokens | Sort keys, fixed separators, stable formatting |
+| Tools added or removed per turn | On Claude, changing tool definitions "invalidates the entire cache" | Keep the tool list fixed; constrain choice another way |
+| Breakpoint on a block that changes every request | Writes happen only at breakpoints, so nothing reusable is ever written | Put the breakpoint on the last block that is identical across requests |
+| Long turns with many blocks | Claude's lookback checks at most 20 positions per breakpoint | Add a second breakpoint earlier in the history |
+| Prompt below the minimum length | "processed without caching, and no error is returned" | Check usage fields; the minimum is 512 to 4,096 tokens by Claude model, 1,024 on GPT-5.6+ |
+| Parallel sub-agents fired at once | On Claude, a cache entry "only becomes available after the first response starts" | Send one request first, then fan out |
+| Changing thinking, effort or `tool_choice` mid-run | Rendered into the prompt, so message caches are invalidated | Fix these per agent, not per turn |
+| Gaps longer than the TTL | Claude's default lifetime is 5 minutes, refreshed on each hit | Use the 1-hour TTL for slow human-in-the-loop steps |
+
+All of the Claude rows come from the invalidation table and limits in [Anthropic's prompt caching docs](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#what-invalidates-the-cache). The OpenAI docs give the same structural advice: "Put stable developer instructions and shared reference material first," and place timestamps and user-specific content "at the end rather than the beginning, or move them into later conversation messages" ([OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching.md)).
+
+Two less obvious ones are worth calling out.
+
+**Routing.** A cache lives on specific machines. OpenAI notes that "traffic above 15 requests per minute can lead to overflow routing," and that `prompt_cache_key` values "influence routing; they do not pin requests to a machine or guarantee a cache hit." For a fleet of agents that share one system prompt, high traffic on one prefix can still lower the hit rate.
+
+**Isolation.** Caches are never shared across organizations, and on the Claude API they are also isolated per workspace ([Anthropic, cache storage and sharing](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). If staging and production run in different workspaces, each warms its own cache. In self-hosted vLLM, the cache salt does the same job between tenants, which matters because a shared prefix cache is shared state.
+
+## How should you structure an agent's context for cache hits?
+
+Order the context from most stable to least stable, and make the history append-only.
+
+```text
+[tools]            fixed for the life of the agent; sorted, versioned
+[system prompt]    fixed; no dates, ids or user data
+[task + docs]      fixed for this run                 <- breakpoint 1
+[history]          append-only: tool_use, tool_result, assistant ...
+                                                     <- breakpoint 2 (moves forward)
+[latest message]   current date, user turn, per-request context
+```
+
+Manus's rules match this: "Make your context append-only. Avoid modifying previous actions or observations. Ensure your serialization is deterministic," and "Mark cache breakpoints explicitly when needed" ([Manus](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus)). Its most interesting rule is about tools. Instead of removing tools the agent should not use right now, which would rewrite the start of the prompt, Manus "masks the token logits during decoding to prevent (or enforce) the selection of certain actions based on the current context." The tool list stays in the cached prefix; the constraint moves to decoding.
+
+The Claude API now supports the same idea at the API level. On recent models you can append a `{"role": "system"}` message inside `messages` instead of editing the top-level `system` field, and with the `inline-tools-2026-09-15` beta you can add or change a tool through a mid-conversation message "and leave `tools` exactly as you first sent it," so the cached prefix still matches ([Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#what-invalidates-the-cache)).
+
+A minimal request with two breakpoints looks like this:
+
+```python
+import json
+
+def stable(obj) -> str:
+    # Same data -> same tokens. Unstable key order is a silent cache miss.
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+request = {
+    "model": "claude-sonnet-4-6",
+    "max_tokens": 1024,
+    "tools": TOOLS,  # fixed list, defined once
+    "system": [
+        {"type": "text", "text": SYSTEM_PROMPT},
+        {"type": "text", "text": stable(task_spec),
+         "cache_control": {"type": "ephemeral"}},       # breakpoint 1: end of static prefix
+    ],
+    "messages": history + [
+        {"role": "user", "content": [
+            {"type": "text", "text": f"Current time: {now_iso}\n\n{user_turn}",
+             "cache_control": {"type": "ephemeral"}},   # breakpoint 2: moves forward each turn
+        ]},
+    ],
+}
+```
+
+The current time sits in the last message, after everything that should be reused. The history above it is never edited, only extended.
+
+There is a security angle here too. Pinning tool definitions by hash, so they cannot change mid-session, is one of the defenses against the rug-pull attack described in [MCP tool poisoning](/blog/mcp-tool-poisoning). The same pinning keeps the most expensive part of your prefix cacheable, so the security control and the cost control point the same way.
+
+## How do you measure cache hit rate?
+
+Every response reports what happened. On Claude, `cache_read_input_tokens` is what was reused, `cache_creation_input_tokens` is what was written, and `input_tokens` is only what came after the last breakpoint; the docs give `total_input_tokens = cache_read_input_tokens + cache_creation_input_tokens + input_tokens` ([Anthropic, tracking cache performance](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). On OpenAI, read `usage.input_tokens_details.cached_tokens` and `cache_write_tokens`.
+
+```python
+def cache_stats(usage) -> dict:
+    read = usage.cache_read_input_tokens or 0
+    write = usage.cache_creation_input_tokens or 0
+    fresh = usage.input_tokens
+    total = read + write + fresh
+    return {
+        "hit_rate": read / total if total else 0.0,
+        "write_share": write / total if total else 0.0,
+    }
+```
+
+Log this per agent and per step, not as one daily average. The useful alerts are simple: hit rate dropping after a deploy (someone changed the system prompt or the tool list), write share staying high across turns (a changing value above your breakpoint), and both fields at zero (the prompt is under the minimum, so nothing is cached). A gateway that already sits on every model and tool call, like [AgentOverwatch](/projects/agentoverwatch), is a natural place to record these fields next to each run. If you run evals on agents, as in [pass@k vs pass^k](/blog/pass-k-agent-reliability), record hit rate per eval run as well: a prompt change that keeps accuracy flat but halves the hit rate is still a regression.
+
+## Does this matter if you self-host models?
+
+Yes, and the payoff is throughput rather than a discount. With vLLM's automatic prefix caching or SGLang's RadixAttention, a hit means fewer GPU-seconds of prefill, so the same hardware serves more requests and time to first token drops. The same rules apply because the same hashes apply: vLLM keys each block by its parent's hash, so one changed early token changes every block after it, and only full blocks are cached.
+
+Two self-hosting details matter for agents. First, eviction is LRU in both systems, so a long-running agent that pauses can lose its prefix to busier traffic; size the KV cache memory for the number of concurrent agent sessions you expect, not only for peak batch size. Second, multi-tenant deployments should set a per-tenant cache salt in vLLM so tenants never share cache entries, the same isolation the hosted APIs enforce by organization.
+
+## What I would do
+
+1. **Measure before optimizing.** Add the cache usage fields to whatever logs each LLM call today, and compute hit rate per agent step for a week. Most teams find one or two steps with a near-zero hit rate that account for most of the input bill.
+2. **Move every dynamic value to the end.** Dates, request ids, user names and retrieved snippets go in the latest message, never in the system prompt. This single change fixes the most common miss.
+3. **Freeze and sort the tool list.** Serialize tools deterministically, version them, and stop adding or removing tools mid-run. Constrain tool use with `tool_choice` set once per agent, decoding constraints, or mid-conversation messages where the API supports it.
+4. **Place breakpoints on purpose.** One at the end of the static prefix, one that moves with the history, and a third earlier in the history if turns are long enough to push past Claude's 20-block lookback.
+5. **Warm before you fan out.** For parallel sub-agents sharing a long prefix, send one request, wait for its first response, then launch the rest.
+6. **Use the 1-hour TTL only where pauses are real.** It doubles the write price, so it pays off for human-in-the-loop approval steps, not for tight loops that already hit within 5 minutes.
+7. **Gate it in CI.** Replay a recorded agent run against a prompt change and fail the build if the hit rate drops more than a few points. Treat prompt structure as part of the system's performance contract, the same way the [prompt injection design patterns](/blog/prompt-injection-design-patterns) post treats context layout as part of its security contract.
+
+The general lesson is that for agents, the context window is not just what the model reads; it is a data structure with a cache in front of it. Engineers who design the prefix deliberately get a large, measurable cost and latency win with no change in model quality, and engineers who do not pay for the same 10,000 tokens thirty times per task.
