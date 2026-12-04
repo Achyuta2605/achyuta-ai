@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ParticlePortrait } from "@/components/ParticlePortrait";
+import Image from "next/image";
 import { PostCard, ProjectCard, VideoCard, SectionHeader } from "@/components/Cards";
 import { getPosts } from "@/lib/posts";
 import { projects } from "@/lib/projects";
@@ -30,7 +30,18 @@ export default function Home() {
             <div><dt className="text-xs text-muted">Videos</dt><dd className="text-2xl font-semibold">{publishedVideos.length}</dd></div>
           </dl>
         </div>
-        <ParticlePortrait className="aspect-square w-full max-w-[460px] justify-self-center" />
+        <div className="relative w-full max-w-[380px] justify-self-center md:order-none -order-1 max-md:max-w-[240px]">
+          <div aria-hidden className="absolute -inset-4 rounded-[2rem] bg-accent/20 blur-2xl" />
+          <Image
+            src="/images/headshot.jpg"
+            alt={`${site.name}, ${site.role}`}
+            width={800}
+            height={800}
+            priority
+            sizes="(min-width: 768px) 380px, 240px"
+            className="relative aspect-square w-full rounded-[1.75rem] border border-line object-cover shadow-2xl"
+          />
+        </div>
       </section>
 
       <section className="py-10">
