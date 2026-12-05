@@ -23,10 +23,12 @@ export default async function ProjectPage({ params }: Props) {
   return (
     <article className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "SoftwareApplication", name: p.name, description: p.tagline, applicationCategory: "DeveloperApplication", author: { "@type": "Person", name: site.name, url: site.url } }} />
-      <p className="font-mono text-sm text-accent">{p.status}</p>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight">{p.name}</h1>
+      <div className="flex flex-wrap items-center gap-4">
+        <h1 className="font-display text-5xl leading-none sm:text-6xl">{p.name}</h1>
+        <span className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">{p.status}</span>
+      </div>
       <p className="mt-3 text-lg text-muted">{p.tagline}</p>
-      {p.image && <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-xl border border-line"><Image src={p.image} alt={`${p.name} dashboard`} fill priority sizes="768px" className="object-cover object-top" /></div>}
+      {p.image && <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-xl border border-line"><Image src={p.image} alt={`${p.name} screenshot`} fill priority sizes="768px" className="object-cover object-top" /></div>}
       <div className="prose-article mt-8">
         <h2>The problem</h2><p>{p.problem}</p>
         <h2>What I built</h2><ul>{p.built.map((b) => <li key={b}>{b}</li>)}</ul>
