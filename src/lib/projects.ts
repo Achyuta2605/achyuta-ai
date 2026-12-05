@@ -38,6 +38,31 @@ const allProjects: Project[] = [
     image: "/images/agentoverwatch-dashboard.png",
   },
   {
+    slug: "tracewarp",
+    name: "TraceWarp",
+    tagline: "Record real AI agent runs, then replay them to see what breaks before you change a model or prompt.",
+    status: "Open source",
+    featured: true,
+    stack: ["TypeScript", "Node 22", "Anthropic SDK", "MCP SDK", "Claude Agent SDK", "Vitest"],
+    problem:
+      "When a new model ships or a prompt needs a fix, teams can't tell if the agent will still work. Eval tools score single answers, but an agent is a path: which tools it picks, with which arguments, in which order. A cheaper model can give the right answer while quietly skipping the runbook.",
+    built: [
+      "Recorder that captures every model turn, tool call and tool result, through a local proxy or a wrapped fetch, with no code changes to the agent.",
+      "Replay engine that re-runs each recording with one change (model, system prompt, tool description, settings) and answers tool calls from the recording, so nothing real is touched.",
+      "Layered tool answering: exact match, then denied, then live read-only tools (MCP servers and Claude Code built-ins), then fuzzy match, and an honest 'unreplayable' when none fit.",
+      "Diff that finds the first step where the replay went a different way, aligns tool paths, checks the final answer with a key-facts test or a calibrated Claude judge, and compares cost with prompt caching factored out.",
+      "Noise mode that replays with no change, so you know how much difference to expect before you trust a diff.",
+      "HTML report, CLI and a GitHub Action, plus replay for Claude Code and Claude Agent SDK runs.",
+    ],
+    results: [
+      "Case study on 30 real runs: switching Sonnet to Haiku cut cost 95% with 0 of 30 answers changed (judge), while the tool path changed in 80% of runs.",
+      "Measured a 12% false-alarm rate for the simple answer check on pure noise; the calibrated judge raised none.",
+      "Found a real regression: an Agent SDK agent on Haiku used its MCP tool in 1 of 6 runs and 5 of 6 answers changed.",
+    ],
+    image: "/images/tracewarp-report.png",
+    repo: "https://github.com/Achyuta2605/TraceWarp",
+  },
+  {
     slug: "amrdrugx",
     name: "AMRDrugX",
     tagline: "AI for antimicrobial resistance drug discovery.",

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Videos", description: "Short visual 
 export default function Videos() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Videos</h1>
+      <h1 className="font-display text-5xl leading-none sm:text-6xl">Videos</h1>
       <p className="mt-3 max-w-2xl text-muted">Animated explainers, organized by series. Each one has a full written version.</p>
       {(Object.keys(series) as (keyof typeof series)[]).map((k) => {
         const list = publishedVideos.filter((v) => v.seriesKey === k).sort((a, b) => (a.part ?? 0) - (b.part ?? 0));

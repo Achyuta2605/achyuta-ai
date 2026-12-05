@@ -11,7 +11,7 @@ export default function Blog() {
   const used = (Object.keys(topics) as TopicSlug[]).filter((t) => posts.some((p) => p.topic === t));
   return (
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Writing</h1>
+      <h1 className="font-display text-5xl leading-none sm:text-6xl">Writing</h1>
       <p className="mt-3 max-w-2xl text-muted">Deep dives on how AI works in real companies. Every claim links to its source.</p>
       {used.map((t) => (
         <section key={t} className="mt-12">

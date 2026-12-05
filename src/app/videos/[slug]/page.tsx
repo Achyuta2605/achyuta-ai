@@ -24,7 +24,7 @@ export default async function VideoPage({ params }: Props) {
     <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "VideoObject", name: v.title, description: v.summary, thumbnailUrl: abs(v.cover), contentUrl: abs(v.file), uploadDate: v.date, duration: `PT${Math.floor(v.seconds / 60)}M${Math.round(v.seconds % 60)}S`, creator: { "@type": "Person", name: site.name } }} />
       <p className="text-xs uppercase tracking-wider text-accent">{series[v.seriesKey].name}{v.part ? ` · Part ${v.part}` : ""}</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">{v.title}</h1>
+      <h1 className="mt-3 font-display text-4xl leading-[1.05] sm:text-5xl">{v.title}</h1>
       <p className="mt-3 text-muted">{v.summary}</p>
       <video className="mx-auto mt-8 max-h-[80vh] w-auto rounded-xl border border-line bg-black" controls playsInline preload="metadata" poster={`${MEDIA_BASE}/${v.cover}`} src={`${MEDIA_BASE}/${v.file}`} />
       <div className="mt-8 flex flex-wrap gap-3">
