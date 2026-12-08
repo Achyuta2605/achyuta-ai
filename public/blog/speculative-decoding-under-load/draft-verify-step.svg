@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="680" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">One speculative decoding step (γ = 4 draft tokens)</text>
+<text x="40" y="78" font-size="15" fill="#475569">The draft model guesses ahead cheaply; the target model checks every guess in a single forward pass.</text>
+
+<text x="40" y="128" font-size="17" font-weight="700" fill="#0f172a">1. Draft</text>
+<text x="40" y="150" font-size="13.5" fill="#475569">small model, 4 sequential passes</text>
+<rect x="270" y="110" width="330" height="46" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/>
+<text x="285" y="139" font-size="15" font-family="ui-monospace, Menlo, monospace" fill="#334155">SELECT name FROM users WHERE</text>
+<g font-family="ui-monospace, Menlo, monospace" font-size="15">
+<rect x="615" y="110" width="120" height="46" rx="6" fill="#e0e7ff" stroke="#6366f1"/><text x="675" y="139" text-anchor="middle" fill="#3730a3">status</text>
+<rect x="745" y="110" width="80" height="46" rx="6" fill="#e0e7ff" stroke="#6366f1"/><text x="785" y="139" text-anchor="middle" fill="#3730a3">=</text>
+<rect x="835" y="110" width="110" height="46" rx="6" fill="#e0e7ff" stroke="#6366f1"/><text x="890" y="139" text-anchor="middle" fill="#3730a3">'paid'</text>
+<rect x="955" y="110" width="90" height="46" rx="6" fill="#e0e7ff" stroke="#6366f1"/><text x="1000" y="139" text-anchor="middle" fill="#3730a3">AND</text>
+</g>
+<text x="615" y="180" font-size="13" fill="#6366f1">d1 … d4 with draft probabilities q(x)</text>
+
+<text x="40" y="250" font-size="17" font-weight="700" fill="#0f172a">2. Verify</text>
+<text x="40" y="272" font-size="13.5" fill="#475569">target model, 1 forward pass</text>
+<rect x="270" y="222" width="775" height="62" rx="8" fill="#fff7ed" stroke="#f59e0b"/>
+<text x="657" y="250" text-anchor="middle" font-size="15" fill="#92400e">Input: context + d1 d2 d3 d4 (prefill-style, all positions in parallel)</text>
+<text x="657" y="272" text-anchor="middle" font-size="15" fill="#92400e">Output: 5 next-token distributions p(·) at positions 1 to 5</text>
+<line x1="657" y1="160" x2="657" y2="218" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+
+<text x="40" y="360" font-size="17" font-weight="700" fill="#0f172a">3. Accept / reject</text>
+<text x="40" y="382" font-size="13.5" fill="#475569">left to right, stop at first reject</text>
+<g font-family="ui-monospace, Menlo, monospace" font-size="15">
+<rect x="615" y="336" width="120" height="46" rx="6" fill="#d1fae5" stroke="#10b981"/><text x="675" y="365" text-anchor="middle" fill="#065f46">status ✓</text>
+<rect x="745" y="336" width="80" height="46" rx="6" fill="#d1fae5" stroke="#10b981"/><text x="785" y="365" text-anchor="middle" fill="#065f46">= ✓</text>
+<rect x="835" y="336" width="110" height="46" rx="6" fill="#fee2e2" stroke="#ef4444"/><text x="890" y="365" text-anchor="middle" fill="#991b1b">'paid' ✗</text>
+<rect x="955" y="336" width="90" height="46" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 4"/><text x="1000" y="365" text-anchor="middle" fill="#94a3b8">AND</text>
+</g>
+<text x="1055" y="356" font-size="13" fill="#94a3b8">discarded,</text>
+<text x="1055" y="374" font-size="13" fill="#94a3b8">never checked</text>
+<line x1="657" y1="288" x2="657" y2="330" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+<text x="270" y="420" font-size="14" fill="#334155">Sampling: accept dᵢ with probability min(1, p(dᵢ) / q(dᵢ)). On the first rejection, sample a replacement from</text>
+<text x="270" y="442" font-size="14" fill="#334155">norm(max(0, p − q)). Greedy: accept dᵢ if it equals argmax p. Either way the output matches the target model alone.</text>
+
+<text x="40" y="520" font-size="17" font-weight="700" fill="#0f172a">4. Emit</text>
+<text x="40" y="542" font-size="13.5" fill="#475569">accepted + 1 target token</text>
+<g font-family="ui-monospace, Menlo, monospace" font-size="15">
+<rect x="615" y="496" width="120" height="46" rx="6" fill="#d1fae5" stroke="#10b981"/><text x="675" y="525" text-anchor="middle" fill="#065f46">status</text>
+<rect x="745" y="496" width="80" height="46" rx="6" fill="#d1fae5" stroke="#10b981"/><text x="785" y="525" text-anchor="middle" fill="#065f46">=</text>
+<rect x="835" y="496" width="110" height="46" rx="6" fill="#fef3c7" stroke="#f59e0b"/><text x="890" y="525" text-anchor="middle" fill="#92400e">'active'</text>
+</g>
+<text x="955" y="516" font-size="13" fill="#92400e">replacement sampled</text>
+<text x="955" y="534" font-size="13" fill="#92400e">from the target</text>
+<line x1="657" y1="448" x2="657" y2="490" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+
+<rect x="40" y="580" width="1120" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="60" y="610" font-size="15" fill="#0f172a"><tspan font-weight="700">Result:</tspan> 3 tokens for 1 target pass instead of 1. Best case (all 4 accepted): 5 tokens, the 5th from position 5's distribution.</text>
+<text x="60" y="634" font-size="15" fill="#0f172a"><tspan font-weight="700">Cost:</tspan> the target computed 5 positions and 2 of them (checking AND, and the bonus slot) were thrown away, plus 4 draft passes.</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs>
+</svg>

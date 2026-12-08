@@ -1,0 +1,160 @@
+---
+title: "Speculative decoding: why it speeds up chat but slows busy servers"
+description: "How speculative decoding works, the acceptance-rate math behind its speedup, and why it can slow a loaded LLM server, with vLLM, EAGLE-3 and MagicDec data."
+date: "2026-12-07"
+topic: "llm-serving"
+featured: false
+keywords: ["speculative decoding", "speculative decoding batch size", "draft model acceptance rate", "EAGLE-3", "vLLM speculative decoding", "suffix decoding", "n-gram prompt lookup decoding", "LLM inference latency", "memory-bound decoding", "MagicDec"]
+tldr: "Speculative decoding lets a cheap draft propose several tokens and the large model verify them in one forward pass, so you get 2-3x lower latency with exactly the same output distribution. It works because single-request decoding is memory-bound and leaves compute idle. Under heavy load the GPU is already compute-bound, rejected drafts become wasted work, and vLLM measured a 1.4x to 1.8x slowdown at high request rates, so the setting has to follow your traffic, not a benchmark."
+faq:
+  - q: "Does speculative decoding change the model's output?"
+    a: "No, when it uses the rejection sampling from the original papers. Leviathan et al. prove the accepted tokens come from exactly the same distribution as decoding with the target model alone, and with greedy decoding the output is identical token for token. What changes is latency and how much compute is spent per token."
+  - q: "What is a good acceptance rate for speculative decoding?"
+    a: "It depends on the draft length. The expected tokens per target pass is (1 - alpha^(gamma+1)) / (1 - alpha). At alpha 0.6 a 3-token draft gives about 2.2 tokens per pass and longer drafts add little; at alpha 0.8 to 0.9 drafts of 5 to 7 tokens start to pay off. Measure it per workload, because the same drafter can do well on chat and badly on translation."
+  - q: "Why is speculative decoding slower at high QPS?"
+    a: "At high request rates the server batches many sequences, each decode step becomes compute-bound instead of memory-bound, and verifying extra draft positions is no longer free. Every rejected draft token is compute that produced nothing. vLLM reported a 1.4x slowdown on ShareGPT and 1.8x on CNN/DailyMail for Llama 3 70B at high QPS on 4xH100."
+  - q: "Which speculative decoding method should I use in vLLM?"
+    a: "For summarization, RAG and code edits where the output copies the input, start with n-gram prompt lookup or suffix decoding, which need no extra model. For open-ended chat, use a trained EAGLE-3 head or the model's own MTP layers if a checkpoint exists. Use a separate small draft model only when it shares the tokenizer and you cannot get a head."
+  - q: "Does speculative decoding help long-context requests?"
+    a: "Often more than short ones. MagicDec showed that at long context the KV cache read dominates each decode step even at large batch sizes, so decoding stays memory-bound and speculation can help throughput too: up to 2.51x for Llama 3.1 8B at batch sizes 32 to 256 on 8xH100, using a draft with a sparse KV cache."
+---
+
+Most LLM latency advice is about prompts and caching. Speculative decoding is different: it changes how the server produces each token, it does not change the answer, and published results show 2-3x faster generation. It is also the one serving optimization I know of that has measured cases where turning it on makes a busy server slower.
+
+This post explains how it works, the short formula that decides whether it pays off, why the payoff shrinks and can reverse as traffic grows, and how to configure and monitor it. The short version: speculative decoding spends spare GPU compute to save memory reads, so it only helps when there is spare compute.
+
+## Why is LLM decoding slow in the first place?
+
+Generating text has two phases. **Prefill** processes the whole prompt in parallel. **Decode** then produces one token per forward pass, because each new token depends on the one before it. For every decode step the GPU has to read all the model weights, plus the **KV cache** (the stored attention keys and values for every earlier token), from high-bandwidth memory.
+
+Reading memory, not doing math, is the bottleneck for a single request. Google's speculative decoding authors put it this way: hardware can do "hundreds of operations for every byte read from memory," while transformers "usually perform only a few operations for every byte read during inference" ([Google Research, Looking back at speculative decoding](https://research.google/blog/looking-back-at-speculative-decoding/)). A decode step is **memory-bound**: the compute units mostly wait.
+
+That idle compute is the opening. If the model could check several candidate tokens in the same pass that reads the weights once, it would get more tokens out of each expensive memory read.
+
+## How does speculative decoding work?
+
+Two papers introduced it independently: Leviathan, Kalman and Matias at Google ([Fast Inference from Transformers via Speculative Decoding, ICML 2023](https://arxiv.org/abs/2211.17192)) and Chen et al. at DeepMind ([Accelerating Large Language Model Decoding with Speculative Sampling](https://arxiv.org/abs/2302.01318)). The loop has four steps:
+
+1. **Draft.** A cheap proposer guesses the next γ (gamma) tokens. It can be a small model, extra heads on the big model, or plain text matching.
+2. **Verify.** The large **target model** runs one forward pass over the context plus all γ draft tokens. Like prefill, that pass scores every position in parallel and returns γ+1 next-token distributions.
+3. **Accept or reject, left to right.** In sampling mode a draft token x is accepted with probability min(1, p(x)/q(x)), where p is the target's probability and q the draft's. At the first rejection, a replacement token is sampled from the normalized leftover distribution max(0, p − q), and everything after it is thrown away. In greedy mode a draft token is accepted if it equals the target's top token.
+4. **Emit** the accepted tokens plus one token from the target, so every step yields at least one token, the same as normal decoding.
+
+<Figure
+  src="/blog/speculative-decoding-under-load/draft-verify-step.svg"
+  alt="Diagram of one speculative decoding step with 4 draft tokens. The context 'SELECT name FROM users WHERE' gets draft tokens status, =, 'paid', AND. The target model verifies all of them in one forward pass and returns 5 distributions. status and = are accepted, 'paid' is rejected and replaced by 'active' sampled from the target, AND is discarded. The step emits 3 tokens for one target pass, and 2 verified positions are wasted work."
+  caption="A good step emits several tokens per target pass. The verified positions after the first rejection are the cost you pay for guessing."
+/>
+
+The important property is in step 3. That accept rule is a form of rejection sampling, and the original paper proves the output follows "exactly the same probability distribution as those produced by naïve decoding" ([Google Research](https://research.google/blog/looking-back-at-speculative-decoding/)). It is not an approximation like quantization. A bad draft only costs speed, never quality.
+
+It is also in production. Google says speculative decoding "enables AI Overviews in Google Search to produce results faster than before," and reported about 3x faster translation when a 60M-parameter T5-small drafted for an 11B T5-XXL ([Google Research](https://research.google/blog/looking-back-at-speculative-decoding/)).
+
+## How many tokens does one step actually produce?
+
+Leviathan et al. define the **acceptance rate** α as the expected probability that the target accepts a draft token. If acceptances are roughly independent, the expected number of tokens per target pass is ([paper, Eq. 1](https://arxiv.org/abs/2211.17192)):
+
+```text
+E[tokens per target pass] = (1 - α^(γ+1)) / (1 - α)
+```
+
+That curve flattens fast. Each extra draft token only counts if every token before it was accepted, so the gain from a longer draft decays like α to the power of its position.
+
+<Figure
+  src="/blog/speculative-decoding-under-load/acceptance-vs-tokens.svg"
+  alt="Line chart of expected tokens per target forward pass against acceptance rate alpha from 0.5 to 0.95, for draft lengths gamma 1, 3, 5 and 7. At alpha 0.6 the values are 1.6, 2.18, 2.38 and 2.46. At alpha 0.8 they are 1.8, 2.95, 3.69 and 4.16. At alpha 0.9 they are 1.9, 3.44, 4.69 and 5.70. The curves only separate at high alpha."
+  caption="Longer drafts only pay off when the drafter is usually right. At α = 0.6, doubling γ from 3 to 7 adds 0.28 tokens per pass."
+/>
+
+Tokens per pass is not wall-clock speedup, because drafting costs time too. The paper adds a cost coefficient c, the time of one draft pass divided by one target pass, and gives the expected wall-time improvement as `(1 - α^(γ+1)) / ((1 - α)(γc + 1))` (Theorem 3.8). It also gives the extra arithmetic the system performs per emitted token (Theorem 3.11). Here are both, computed for a cheap drafter with c = 0.05:
+
+| α | γ | Tokens per target pass | Wall-time speedup | Compute per emitted token |
+| --- | --- | --- | --- | --- |
+| 0.6 | 3 | 2.18 | 1.89x | 1.91x |
+| 0.6 | 7 | 2.46 | 1.82x | 3.40x |
+| 0.8 | 3 | 2.95 | 2.57x | 1.41x |
+| 0.8 | 7 | 4.16 | 3.08x | 2.01x |
+| 0.9 | 5 | 4.69 | 3.75x | 1.33x |
+| 0.9 | 7 | 5.70 | 4.22x | 1.47x |
+
+Two things stand out. At low acceptance, a long draft is slower than a short one and does 3.4x the arithmetic per token. And even the good rows do more total compute than plain decoding. That is fine while compute is idle. The wall-time formula quietly assumes it is: it treats verifying γ+1 positions as costing the same as one normal step.
+
+## Which drafter should you use?
+
+The method you choose sets α and c. These are the main families, with numbers from the teams that measured them.
+
+| Drafter | How it proposes | Extra model? | Reported result |
+| --- | --- | --- | --- |
+| Small draft model | A smaller model with the same tokenizer | Yes | Up to 1.5x on ShareGPT, Llama 3 70B with a 0.5B draft, 4xH100, QPS 1 ([vLLM](https://vllm.ai/blog/2024-10-17-spec-decode)) |
+| N-gram prompt lookup | Copies continuations of n-grams already in the prompt | No | Up to 2.8x on CNN/DailyMail summarization, same setup ([vLLM](https://vllm.ai/blog/2024-10-17-spec-decode)) |
+| EAGLE-3 head | A light layer trained on the target's hidden states from several layers | Small head | 4.40x on MT-bench for Llama 3.1 8B at temperature 0, average acceptance length 6.13 vs 4.05 for EAGLE-2 ([EAGLE-3 paper](https://arxiv.org/abs/2503.01840)) |
+| Suffix decoding | Suffix trees over the prompt and earlier outputs, about 20 µs per speculated token on CPU | No | 2.3x-6.3x faster decoding than vanilla on SWE-Bench agent runs ([Snowflake](https://www.snowflake.com/en/engineering-blog/fast-speculative-decoding-vllm-arctic)) |
+| MTP layers | The model's own multi-token prediction modules, as in DeepSeek-V3 | Built in | DeepSeek notes they can be repurposed "for speculative decoding to further improve the generation latency" ([DeepSeek-V3 report](https://arxiv.org/abs/2412.19437)) |
+
+The pattern: drafters that copy text are nearly free (tiny c) but only score well when the output repeats the input. Trained heads like EAGLE-3 reach high α on open-ended text but must match your exact target model. In Red Hat's EAGLE-3 tests on vLLM, the same head that cut latency up to 1.8x for Llama 3.1 8B "performs poorly on the German-to-English translation task," where the best draft length was "1, or even 0" ([Red Hat Developer](https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding)). The drafter is tuned to a data distribution, and your traffic may not match it.
+
+## Why does speculative decoding slow down a busy server?
+
+Because the idle compute it depends on disappears as you batch. A serving engine like vLLM runs **continuous batching**: it decodes many requests together so one weight read serves all of them. With 64 sequences in a batch, each weight byte now feeds 64 rows of math, and the step moves from memory-bound toward **compute-bound**. Verifying γ extra positions per sequence now multiplies real work, and every rejected position is compute that emitted nothing.
+
+The vLLM team measured exactly this. At low load, speculation gave the speedups in the table above. At high QPS, the same configurations made Llama 3 70B slower: a 1.4x slowdown on ShareGPT and 1.8x on CNN/DailyMail on 4xH100, which they attributed to the "extra compute required to propose and verify tokens" when the system is already compute-bound ([vLLM](https://vllm.ai/blog/2024-10-17-spec-decode)). Red Hat saw the same shape with EAGLE-3 on Llama 3.3 70B: "latency increases at higher request rates due to compute saturation," with "the most significant gains in synchronous use cases" ([Red Hat Developer](https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding)).
+
+Better drafters push the crossover point out but do not remove it. EAGLE-3 still reported "a 38% throughput improvement at a batch size of 64" in SGLang ([EAGLE-3 paper](https://arxiv.org/abs/2503.01840)), far less than its 3x to 6.5x speedups at batch size 1. That is the honest way to read speculative decoding benchmarks: a headline speedup is almost always measured at batch size 1, and your production traffic is not batch size 1.
+
+| Your situation | Decode step is | Speculation |
+| --- | --- | --- |
+| Interactive chat, coding assistant, low concurrency | Memory-bound | Usually a clear latency win |
+| Offline batch jobs, evals, high QPS APIs | Compute-bound | Often neutral or negative; measure first |
+| Long contexts (thousands of tokens) at any batch size | Memory-bound on KV reads | Can win on throughput too |
+| Output copies the input (summaries, RAG, code edits) | Either | Cheap n-gram or suffix drafts work well |
+
+## Does long context change the answer?
+
+Yes, and in speculation's favor. At long context the cost of a decode step is dominated by reading each sequence's KV cache, and batching does not share that read across requests the way it shares weights. MagicDec found that "for long sequences, KV cache loading becomes the primary bottleneck rather than compute," so decode stays memory-bound even at large batches. Using a draft with a StreamingLLM-style sparse KV cache, they reported up to 2.51x speedup for Llama 3.1 8B at batch sizes 32 to 256 on 8xH100, and on 8xA100 speculation gave a speedup once sequences passed about 4,000 tokens, growing with batch size ([MagicDec, ICLR 2025](https://arxiv.org/abs/2408.11049)).
+
+This matters for agents and RAG, where contexts of tens of thousands of tokens are normal. The same team that should turn speculation off for short, high-QPS classification may want it on for a long-context agent endpoint on the same GPUs.
+
+## Why are agents a good fit?
+
+Agent outputs repeat themselves. They re-quote file contents, rewrite a function with one line changed, re-emit a JSON tool call with similar arguments, or retry a plan after an error. That is exactly what text-copying drafters predict well. Snowflake built suffix decoding for this case and reported "4x faster for agentic tasks like SWE-Bench, resulting in 1.8-4.5x faster end-to-end task completion," and a hybrid that falls back to a trained draft model when the suffix match is weak reached 209 tokens/s against 154 for the draft model alone on a mixed workload ([Snowflake](https://www.snowflake.com/en/engineering-blog/fast-speculative-decoding-vllm-arctic)). vLLM now ships `suffix` as a speculative method next to `ngram`, `draft_model` and `eagle3` ([vLLM source](https://github.com/vllm-project/vllm/blob/main/vllm/config/speculative.py)).
+
+Agents are also latency-chained: a 20-step run waits on 20 sequential generations, so per-request latency compounds into task time in a way it does not for a single chat answer. It pairs well with the prefix reuse covered in [prompt caching for AI agents](/blog/prompt-caching-for-agents): caching cuts the prefill side of each step, speculation cuts the decode side.
+
+## How do you turn it on and know it is working?
+
+In vLLM, speculation is one JSON flag. This is the EAGLE-3 configuration Red Hat benchmarked for Llama 3.3 70B ([Red Hat Developer](https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding)), and a draft-free n-gram alternative:
+
+```bash
+# Trained EAGLE-3 head, 3 draft tokens per step
+vllm serve meta-llama/Llama-3.3-70B-Instruct \
+  --tensor-parallel-size 4 \
+  --speculative-config '{"method": "eagle3", "model": "yuhuili/EAGLE3-LLaMA3.3-Instruct-70B", "num_speculative_tokens": 3, "draft_tensor_parallel_size": 1}'
+
+# No extra model: copy n-grams from the prompt
+vllm serve meta-llama/Llama-3.3-70B-Instruct \
+  --tensor-parallel-size 4 \
+  --speculative-config '{"method": "ngram", "num_speculative_tokens": 5, "prompt_lookup_max": 4}'
+```
+
+Then watch three things. vLLM exports Prometheus counters for drafts, draft tokens and accepted tokens, and documents two derived numbers ([vLLM metrics source](https://github.com/vllm-project/vllm/blob/main/vllm/v1/spec_decode/metrics.py)):
+
+```text
+draft acceptance rate  = rate(vllm:spec_decode_num_accepted_tokens_total)
+                         / rate(vllm:spec_decode_num_draft_tokens_total)
+mean acceptance length = 1 + rate(vllm:spec_decode_num_accepted_tokens_total)
+                             / rate(vllm:spec_decode_num_drafts_total)
+```
+
+Note that vLLM's acceptance rate is accepted draft tokens over all draft tokens, which is lower than the paper's per-token α because positions after a rejection count as not accepted. Mean acceptance length is the tokens-per-pass number from the chart. The third signal is the one that decides: inter-token latency and throughput at your real concurrency, compared with speculation off. Acceptance can look healthy while p99 latency gets worse under load.
+
+## What I would do
+
+1. **Classify endpoints by traffic shape first.** Interactive and agent endpoints with modest concurrency are candidates. Offline batch inference and eval sweeps start with speculation off. I would not use one global setting for a whole fleet.
+2. **Start with the free drafter.** For RAG answers, summaries, code edits and agent loops, try `ngram` or `suffix` before training or downloading anything. They cost almost nothing when they miss.
+3. **Use a trained head only if it matches the exact model.** An EAGLE-3 or MTP head built for your checkpoint is the best option for open-ended chat. A head for a different fine-tune of the same base can have much lower α.
+4. **Benchmark at three load levels, not one.** Measure tokens/s and p50/p99 inter-token latency at low, typical and peak request rates, with your real prompt mix. The vLLM and Red Hat data show the answer can flip between them.
+5. **Keep γ small until the numbers say otherwise.** With acceptance below about 0.7, 2 to 3 draft tokens is usually the right range; the table above shows long drafts adding compute faster than tokens.
+6. **Alert on acceptance per route.** A sudden drop in mean acceptance length usually means the traffic changed (a new language, a new tool output format) or someone swapped the target model without the matching head. A gateway that already sees every model call, like [AgentOverwatch](/projects/agentoverwatch), is a natural place to tag runs by route so this is visible.
+7. **Re-run your evals anyway.** In theory greedy output is identical and sampled output has the same distribution, but implementations have bugs, especially around batching and numerical precision. Treat a speculation config change like any serving change and gate it on the same agent evals you would use for a prompt change, ideally reporting pass^k as described in [pass@k vs pass^k](/blog/pass-k-agent-reliability).
+
+Speculative decoding is one of the few optimizations that is lossless by construction. The catch is that it trades compute for memory bandwidth, so whether it wins depends on which one your GPUs are short of at that moment.
