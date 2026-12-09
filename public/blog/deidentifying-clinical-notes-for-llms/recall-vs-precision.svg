@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="760" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Published PHI detectors: recall vs precision</text>
+<text x="40" y="78" font-size="15" fill="#475569">Recall is the share of real identifiers caught. Every missed point of recall is PHI that leaves the building.</text>
+<text x="40" y="100" font-size="15" fill="#475569">Precision is the share of redactions that were real PHI. Lost precision is clinical text you destroyed.</text>
+<rect x="150.0" y="140.0" width="900.0" height="27.428571428571445" fill="#ecfdf5"/>
+<text x="1037.9999999999998" y="159.20000000000005" font-size="12" fill="#047857" text-anchor="end">recall 98% and above</text>
+<line x1="150" y1="620.0" x2="1050" y2="620.0" stroke="#e2e8f0"/><text x="140" y="624.0" font-size="13" fill="#475569" text-anchor="end">65%</text>
+<line x1="150" y1="551.4285714285714" x2="1050" y2="551.4285714285714" stroke="#e2e8f0"/><text x="140" y="555.4285714285714" font-size="13" fill="#475569" text-anchor="end">70%</text>
+<line x1="150" y1="482.8571428571429" x2="1050" y2="482.8571428571429" stroke="#e2e8f0"/><text x="140" y="486.8571428571429" font-size="13" fill="#475569" text-anchor="end">75%</text>
+<line x1="150" y1="414.28571428571433" x2="1050" y2="414.28571428571433" stroke="#e2e8f0"/><text x="140" y="418.28571428571433" font-size="13" fill="#475569" text-anchor="end">80%</text>
+<line x1="150" y1="345.7142857142857" x2="1050" y2="345.7142857142857" stroke="#e2e8f0"/><text x="140" y="349.7142857142857" font-size="13" fill="#475569" text-anchor="end">85%</text>
+<line x1="150" y1="277.1428571428571" x2="1050" y2="277.1428571428571" stroke="#e2e8f0"/><text x="140" y="281.1428571428571" font-size="13" fill="#475569" text-anchor="end">90%</text>
+<line x1="150" y1="208.5714285714286" x2="1050" y2="208.5714285714286" stroke="#e2e8f0"/><text x="140" y="212.5714285714286" font-size="13" fill="#475569" text-anchor="end">95%</text>
+<line x1="150" y1="140.0" x2="1050" y2="140.0" stroke="#e2e8f0"/><text x="140" y="144.0" font-size="13" fill="#475569" text-anchor="end">100%</text>
+<line x1="150.0" y1="140" x2="150.0" y2="620" stroke="#e2e8f0"/><text x="150.0" y="642" font-size="13" fill="#475569" text-anchor="middle">65%</text>
+<line x1="300.0" y1="140" x2="300.0" y2="620" stroke="#e2e8f0"/><text x="300.0" y="642" font-size="13" fill="#475569" text-anchor="middle">70%</text>
+<line x1="450.0" y1="140" x2="450.0" y2="620" stroke="#e2e8f0"/><text x="450.0" y="642" font-size="13" fill="#475569" text-anchor="middle">75%</text>
+<line x1="600.0" y1="140" x2="600.0" y2="620" stroke="#e2e8f0"/><text x="600.0" y="642" font-size="13" fill="#475569" text-anchor="middle">80%</text>
+<line x1="750.0" y1="140" x2="750.0" y2="620" stroke="#e2e8f0"/><text x="750.0" y="642" font-size="13" fill="#475569" text-anchor="middle">85%</text>
+<line x1="900.0" y1="140" x2="900.0" y2="620" stroke="#e2e8f0"/><text x="900.0" y="642" font-size="13" fill="#475569" text-anchor="middle">90%</text>
+<line x1="1050.0" y1="140" x2="1050.0" y2="620" stroke="#e2e8f0"/><text x="1050.0" y="642" font-size="13" fill="#475569" text-anchor="middle">95%</text>
+<line x1="150" y1="620" x2="1050" y2="620" stroke="#334155" stroke-width="1.5"/><line x1="150" y1="140" x2="150" y2="620" stroke="#334155" stroke-width="1.5"/>
+<text x="600.0" y="670" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Precision</text>
+<text x="60" y="380.0" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle" transform="rotate(-90 60 380.0)">Recall</text>
+<circle cx="557.4" cy="141.1" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="569.4" y="133.1" font-size="12.5" fill="#0f172a" text-anchor="start">Philter, i2b2 2014 (78.58 / 99.92)</text>
+<circle cx="548.4" cy="147.4" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="560.4" y="163.4" font-size="12.5" fill="#0f172a" text-anchor="start">Philter, UCSF (78.28 / 99.46)</text>
+<circle cx="487.8" cy="307.3" r="7" fill="#64748b" stroke="#ffffff" stroke-width="1.5"/>
+<text x="499.8" y="312.3" font-size="12.5" fill="#0f172a" text-anchor="start">Scrubber, i2b2 2014 (76.26 / 87.8)</text>
+<circle cx="577.2" cy="204.5" r="7" fill="#64748b" stroke="#ffffff" stroke-width="1.5"/>
+<text x="589.2" y="209.5" font-size="12.5" fill="#0f172a" text-anchor="start">Scrubber, UCSF (79.24 / 95.3)</text>
+<circle cx="884.7" cy="553.6" r="7" fill="#94a3b8" stroke="#ffffff" stroke-width="1.5"/>
+<text x="872.7" y="558.6" font-size="12.5" fill="#0f172a" text-anchor="end">PhysioNet deid, i2b2 2014 (89.49 / 69.84)</text>
+<circle cx="918.6" cy="344.3" r="7" fill="#94a3b8" stroke="#ffffff" stroke-width="1.5"/>
+<text x="906.6" y="349.3" font-size="12.5" fill="#0f172a" text-anchor="end">PhysioNet deid, UCSF (90.62 / 85.1)</text>
+<circle cx="450.0" cy="153.7" r="7" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+<text x="438.0" y="147.7" font-size="12.5" fill="#0f172a" text-anchor="end">Llama 3.3 70B, AHS letters (75 / 99)</text>
+<circle cx="390.0" cy="222.3" r="7" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+<text x="378.0" y="227.3" font-size="12.5" fill="#0f172a" text-anchor="end">Llama 3.3 70B, MIMIC-III (73 / 94)</text>
+<circle cx="870.0" cy="208.6" r="7" fill="#059669" stroke="#ffffff" stroke-width="1.5"/>
+<text x="882.0" y="213.6" font-size="12.5" fill="#0f172a" text-anchor="start">ClinicalBERT, MIMIC-III (89 / 95)</text>
+<text x="40" y="712" font-size="13" fill="#475569">Labels show precision / recall in %. Datasets differ: compare shapes, not winners. Philter, Scrubber, PhysioNet: Norgeot et al. 2020 (i2b2 2014: 514 notes; UCSF: 2,000).</text>
+<text x="40" y="732" font-size="13" fill="#475569">Llama 3.3 70B (one-shot) and ClinicalBERT: Aghakasiri et al. 2025 (MIMIC-III; 204 rheumatology referral letters).</text>
+</svg>

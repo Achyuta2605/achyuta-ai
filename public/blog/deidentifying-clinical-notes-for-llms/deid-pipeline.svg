@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="760" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">A layered de-identification gateway in front of an LLM</text>
+<text x="40" y="78" font-size="15" fill="#475569">Detectors run in parallel and their spans are unioned (favor recall). Surrogates are consistent per patient. The map never leaves the boundary.</text>
+<rect x="30" y="105" width="760" height="560" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+<text x="50" y="132" font-size="14" font-weight="700" fill="#334155">Inside your HIPAA boundary (covered entity or business associate)</text>
+<rect x="50" y="160" width="170" height="120" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+<text x="135" y="190" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Clinical note</text>
+<text x="135" y="214" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#7f1d1d" text-anchor="middle">"Maria Lopez, MRN</text>
+<text x="135" y="232" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#7f1d1d" text-anchor="middle">4471920, seen 03/14</text>
+<text x="135" y="250" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#7f1d1d" text-anchor="middle">at TCH West tower"</text>
+<line x1="220" y1="220" x2="262" y2="220" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="268" y="150" width="200" height="56" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+<text x="368" y="174" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Rules + regex</text>
+<text x="368" y="193" font-size="12" fill="#475569" text-anchor="middle">MRN, phone, dates, SSN, URLs</text>
+<rect x="268" y="214" width="200" height="56" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+<text x="368" y="238" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Clinical NER model</text>
+<text x="368" y="257" font-size="12" fill="#475569" text-anchor="middle">names, locations, orgs</text>
+<rect x="268" y="278" width="200" height="56" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+<text x="368" y="302" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Local LLM pass</text>
+<text x="368" y="321" font-size="12" fill="#475569" text-anchor="middle">site list: wards, buildings</text>
+<line x1="468" y1="178" x2="520" y2="228" stroke="#334155" stroke-width="2"/>
+<line x1="468" y1="242" x2="520" y2="242" stroke="#334155" stroke-width="2"/>
+<line x1="468" y1="306" x2="520" y2="256" stroke="#334155" stroke-width="2"/>
+<line x1="520" y1="242" x2="548" y2="242" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="554" y="200" width="210" height="84" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+<text x="659" y="230" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Union of spans</text>
+<text x="659" y="252" font-size="12" fill="#475569" text-anchor="middle">any detector hit = PHI</text>
+<text x="659" y="270" font-size="12" fill="#475569" text-anchor="middle">allowlist drops drug/lab terms</text>
+<line x1="659" y1="284" x2="659" y2="352" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="554" y="358" width="210" height="84" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+<text x="659" y="388" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Surrogate writer</text>
+<text x="659" y="410" font-size="12" fill="#475569" text-anchor="middle">same patient = same fake name</text>
+<text x="659" y="428" font-size="12" fill="#475569" text-anchor="middle">dates shifted by one offset</text>
+<line x1="554" y1="400" x2="420" y2="400" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="240" y="364" width="176" height="72" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+<text x="328" y="392" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">Mapping vault</text>
+<text x="328" y="412" font-size="12" fill="#475569" text-anchor="middle">real -> surrogate, per</text>
+<text x="328" y="428" font-size="12" fill="#475569" text-anchor="middle">patient, encrypted</text>
+<line x1="659" y1="442" x2="659" y2="492" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="520" y="498" width="250" height="100" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+<text x="645" y="524" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">Surrogated note</text>
+<text x="645" y="548" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#065f46" text-anchor="middle">"Ana Ruiz, MRN</text>
+<text x="645" y="566" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#065f46" text-anchor="middle">8203315, seen 05/02</text>
+<text x="645" y="584" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#065f46" text-anchor="middle">at Northside clinic"</text>
+<rect x="60" y="498" width="300" height="140" rx="10" fill="#ffffff" stroke="#94a3b8"/>
+<text x="76" y="524" font-size="14" font-weight="700" fill="#0f172a">Gate before anything leaves</text>
+<text x="76" y="548" font-size="12.5" fill="#334155">1. residual scan on the output text</text>
+<text x="76" y="568" font-size="12.5" fill="#334155">2. block if a known MRN pattern remains</text>
+<text x="76" y="588" font-size="12.5" fill="#334155">3. log span counts, never raw spans</text>
+<text x="76" y="608" font-size="12.5" fill="#334155">4. sample notes for human recall audit</text>
+<text x="76" y="628" font-size="12.5" fill="#334155">   (and for gold-label errors)</text>
+<line x1="770" y1="548" x2="850" y2="548" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="810" y="536" font-size="12" fill="#475569" text-anchor="middle">only this</text>
+<rect x="856" y="150" width="314" height="110" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+<text x="1013" y="180" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">LLM API</text>
+<text x="1013" y="204" font-size="12.5" fill="#475569" text-anchor="middle">BAA still worth having: a missed</text>
+<text x="1013" y="222" font-size="12.5" fill="#475569" text-anchor="middle">span is PHI, and covered features</text>
+<text x="1013" y="240" font-size="12.5" fill="#475569" text-anchor="middle">differ by vendor and endpoint</text>
+<rect x="856" y="280" width="314" height="84" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<text x="1013" y="310" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Traces, logs, eval sets</text>
+<text x="1013" y="334" font-size="12.5" fill="#475569" text-anchor="middle">copies outlive the request:</text>
+<text x="1013" y="352" font-size="12.5" fill="#475569" text-anchor="middle">store the surrogated text only</text>
+<rect x="856" y="384" width="314" height="84" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+<text x="1013" y="414" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Third-party tools / MCP</text>
+<text x="1013" y="438" font-size="12.5" fill="#475569" text-anchor="middle">usually outside any BAA:</text>
+<text x="1013" y="456" font-size="12.5" fill="#475569" text-anchor="middle">never send raw note text</text>
+<line x1="850" y1="548" x2="850" y2="205" stroke="#334155" stroke-width="2"/>
+<line x1="850" y1="205" x2="854" y2="205" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<line x1="850" y1="322" x2="854" y2="322" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<line x1="850" y1="426" x2="854" y2="426" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<rect x="856" y="500" width="314" height="110" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+<text x="1013" y="530" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Response re-linking</text>
+<text x="1013" y="554" font-size="12.5" fill="#475569" text-anchor="middle">only when a clinician needs it:</text>
+<text x="1013" y="572" font-size="12.5" fill="#475569" text-anchor="middle">swap surrogates back via the vault,</text>
+<text x="1013" y="590" font-size="12.5" fill="#475569" text-anchor="middle">inside the boundary</text>
+<text x="40" y="710" font-size="13" fill="#475569">Example identifiers are invented. "TCH West tower" stands for institution-specific PHI (hospital abbreviations, building names) that generic detectors often miss.</text>
+<text x="40" y="732" font-size="13" fill="#475569">Sources: HHS de-identification guidance; Palacios et al. 2026 (institutional PHI); Microsoft Azure de-identification service (consistent surrogation within a batch).</text>
+</svg>

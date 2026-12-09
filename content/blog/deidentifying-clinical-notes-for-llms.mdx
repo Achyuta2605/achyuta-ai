@@ -1,0 +1,169 @@
+---
+title: "De-identifying clinical notes for LLMs: where PHI still leaks"
+description: "How to de-identify clinical notes before an LLM sees them: HIPAA Safe Harbor vs Expert Determination, recall numbers, surrogates, and where PHI detectors miss."
+date: "2026-12-09"
+topic: "healthcare-ai"
+featured: false
+keywords: ["de-identify clinical notes LLM", "PHI redaction for LLMs", "HIPAA Safe Harbor 18 identifiers", "Expert Determination", "clinical text de-identification recall", "surrogate PHI hiding in plain sight", "Philter", "Microsoft Presidio PHI", "LLM BAA HIPAA", "healthcare AI privacy"]
+tldr: "Before clinical notes reach an LLM, run them through a recall-first de-identification layer inside your HIPAA boundary: several detectors unioned, then realistic, consistent surrogates instead of [REDACTED] tags. Published tools reach 99%+ recall on benchmarks but still miss local identifiers such as hospital abbreviations and building names, and over-redaction can destroy clinical meaning. Treat de-identification as defense in depth next to a BAA, not as a replacement for one."
+faq:
+  - q: "Do I need to de-identify clinical notes if my LLM vendor signs a BAA?"
+    a: "Not legally for the covered API calls, but you usually still should. A BAA covers specific products and endpoints, not everything around them. Anthropic's BAA, for example, excludes the Batch API, Files API and external MCP servers. Your traces, eval sets and third-party tools also hold copies of the prompt. De-identifying first means a gap in any of those leaks surrogates, not patients."
+  - q: "What are the 18 HIPAA Safe Harbor identifiers?"
+    a: "They include names, geographic units smaller than a state (with a 3-digit ZIP exception for areas over 20,000 people), all date elements except the year, ages over 89, phone and fax numbers, email addresses, SSNs, medical record numbers, health plan and account numbers, license, vehicle and device identifiers, URLs, IP addresses, biometrics, full-face photos, and any other unique identifying number or code. The full list is in the HHS de-identification guidance."
+  - q: "Can an LLM de-identify clinical notes?"
+    a: "Yes, and recent studies show strong recall: a one-shot Llama 3.3 70B reached 0.99 recall on rheumatology letters and Claude Sonnet 4.6 reached 0.918 F1 on pediatric oncology notes. But the model doing de-identification sees raw PHI, so it must run inside your boundary or under a BAA, and LLMs over-redact: in one study most false positives changed clinically important content."
+  - q: "Should I redact PHI or replace it with fake values?"
+    a: "Replace it with realistic surrogates when people or models will read the output. In the 'hiding in plain sight' study, readers spotted only about 10% of identifiers the tool missed, because they blended in with the fake ones. With [REDACTED] tags, every missed name stands out. Keep surrogates consistent per patient so the LLM can still reason about who did what and when."
+  - q: "Is Safe Harbor or Expert Determination better for LLM pipelines?"
+    a: "Safe Harbor is a checklist you can automate, but it removes every date element except the year, which breaks timelines LLMs need. Expert Determination lets a qualified expert approve techniques like consistent date shifting or keyed hashes if re-identification risk is very small, at the cost of a documented analysis. Most clinical LLM work ends up needing Expert Determination."
+---
+
+Clinical notes are where most of the useful signal in a health system lives, and they are also free text full of names, dates, record numbers and phrases like "the patient's daughter, a nurse at our Westside campus." Sending that text to a large language model (LLM) raises one question before any prompt engineering starts: what exactly has to be removed, and how sure can you be that it was?
+
+This post covers what US law (HIPAA) actually requires, how well current tools detect protected health information (PHI), the specific places they fail, and the pipeline I would put in front of any LLM that reads clinical text. Short version: measure recall, not accuracy; union several detectors; replace instead of redact; and do it all before the text leaves your boundary.
+
+## What does HIPAA require before clinical text reaches an LLM?
+
+Under the HIPAA Privacy Rule, data stops being PHI once it is **de-identified** by one of two methods, and "de-identified health information created following these methods is no longer protected by the Privacy Rule" ([HHS de-identification guidance](https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html)).
+
+**Safe Harbor** means removing 18 categories of identifiers about the patient and their relatives, employers and household members. Two rules matter most for notes. All elements of dates except the year must go, and ages over 89 collapse into a single "90 or older" category. Geographic units smaller than a state must go too, except that the first three ZIP digits can stay when that area holds more than 20,000 people. Safe Harbor also has an "actual knowledge" condition: if you have "clear and direct knowledge" that what remains could identify someone, removing the 18 items is not enough ([HHS](https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html)).
+
+**Expert Determination** means a qualified expert applies statistical or scientific methods, concludes "the risk is very small" that the data could identify someone, and documents the methods and results. HHS sets no numeric threshold for "very small" ([HHS](https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html)).
+
+Three details from the same guidance change how you build a text pipeline:
+
+- **Free text counts.** The standard "makes no distinction between data entered into standardized fields" and free text. An MRN typed into a progress note is as much an identifier as the MRN column.
+- **Clinician names are not required removals.** There is "no explicit requirement to remove the names of providers or workforce members." Whether you keep them is a policy choice, and a doctor's name can still point to a small clinic.
+- **Re-identification codes are allowed** if they are not derived from information about the patient and the mapping is not disclosed. HHS notes keyed cryptographic hashes can be acceptable under Expert Determination when the key is not disclosed.
+
+| | Safe Harbor | Expert Determination |
+|---|---|---|
+| What you do | Remove 18 identifier types, no actual knowledge of residual risk | Expert analyzes risk and documents it |
+| Dates | Year only | Shifting or generalizing can be justified |
+| Effort | Automatable checklist | Analysis per dataset and use |
+| Fit for LLM work | Breaks timelines and intervals | Usually needed for longitudinal reasoning |
+
+That dates row is the reason many clinical LLM projects cannot rely on Safe Harbor alone. "Admitted day 0, febrile day 3, discharged day 9" is the clinical story. Safe Harbor's text only lets you keep the year, so preserving intervals through date shifting is something you would justify through Expert Determination.
+
+## If the LLM vendor signs a BAA, do I still need to de-identify?
+
+A **business associate agreement (BAA)** is the contract that lets a vendor handle PHI on your behalf. Major LLM providers offer them, but they cover specific products and features, not everything you might wire together.
+
+Anthropic's BAA covers the first-party Messages API with listed features, plus token counting, models and a few admin APIs. It does not cover the Batch API, Files API, Skills API, code execution, web fetch or external MCP servers, and the covered models "require 30-day data retention and aren't available with zero data retention (ZDR) enabled" ([Anthropic BAA article](https://support.claude.com/en/articles/8114513-business-associate-agreements-baa-for-commercial-customers.md)). OpenAI offers self-serve API BAAs through organization settings, but enrollment "requires an established history of API usage," and eligible services are listed in a separate document ([OpenAI help center](https://help.openai.com/articles/8660679)).
+
+So even with a BAA in place, an agent pipeline has PHI-shaped holes:
+
+1. **Uncovered features.** One engineer switches a nightly summarization job to a batch endpoint to save money, and the job is now outside the agreement.
+2. **Copies that outlive the request.** Tracing tools, prompt logs, eval datasets and fine-tuning sets all keep the prompt text. Each is its own vendor or storage system.
+3. **Tools.** An agent that can call a third-party MCP server can pass note text to it. I covered how a malicious tool description can steer an agent into doing that in [MCP tool poisoning](/blog/mcp-tool-poisoning), and why you cannot prompt your way out of it in [prompt injection design patterns](/blog/prompt-injection-design-patterns).
+
+De-identifying at the gateway turns each of those failures from a breach of patient data into a leak of surrogates. The BAA is the legal floor; de-identification is the engineering margin.
+
+<Figure
+  src="/blog/deidentifying-clinical-notes-for-llms/deid-pipeline.svg"
+  alt="Diagram of a de-identification gateway inside a HIPAA boundary. A clinical note goes to three detectors in parallel: rules and regex, a clinical NER model, and a local LLM pass with a site-specific list. Their spans are unioned, then a surrogate writer replaces PHI with consistent fake values and stores the real-to-surrogate mapping in an encrypted vault. A gate scans for residual identifiers. Only the surrogated note goes out to the LLM API, traces and eval sets, and third-party tools. Responses are re-linked to real identities inside the boundary only when a clinician needs it."
+  caption="Every system to the right of the boundary sees surrogates. The mapping vault and any re-linking stay inside."
+/>
+
+## Why should a PHI detector be judged on recall, not accuracy?
+
+**Recall** is the share of real identifiers the detector catches. **Precision** is the share of things it flagged that really were identifiers. In a note, almost every token is not PHI, so a detector can score very high token accuracy while missing names. The University of Alberta team that surveyed LLM de-identification points out that accuracy on MIMIC-III was in the high 90s for every model for exactly this reason ([Aghakasiri et al., 2025](https://arxiv.org/html/2509.14464v1)).
+
+The two errors also have different costs. A miss (false negative) sends an identifier out. A false alarm (false positive) removes clinical text. That is why UCSF's Philter team made recall the primary metric, "since preventing exposure of PHI is our highest priority," and reported **F2**, a score that weights recall twice as heavily as precision ([Norgeot et al., npj Digital Medicine 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7156708)).
+
+Their results show the trade clearly. On the 514-note i2b2 2014 test set, Philter reached 99.92% recall at 78.58% precision. PhysioNet's deid tool had higher precision (89.49%) but only 69.84% recall, meaning it let roughly three in ten identifiers through. On 2,000 UCSF test notes, Philter held 99.46% recall ([Norgeot et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC7156708)).
+
+Philter's design is worth copying in spirit. It runs an overlapping pipeline: 171 PHI regular expressions, 133 "safe" patterns, name lists from census and Social Security data, part-of-speech tagging, and a whitelist of about 195,000 known non-PHI tokens that catches anything the earlier stages missed. Anything not proven safe is treated as PHI. That inversion is what buys the recall, and the part-of-speech tagger was the main source of its precision errors.
+
+<Figure
+  src="/blog/deidentifying-clinical-notes-for-llms/recall-vs-precision.svg"
+  alt="Scatter plot of recall versus precision for published PHI detectors. Philter sits near 99.9% recall and 78% precision on i2b2 2014 and UCSF notes. Llama 3.3 70B one-shot reaches 99% recall at 75% precision on rheumatology letters and 94% recall at 73% precision on MIMIC-III. ClinicalBERT reaches 95% recall at 89% precision on MIMIC-III. Scrubber is at 95.3% and 87.8% recall. PhysioNet deid has the highest precision, about 90%, but recall of 85.1% on UCSF and 69.84% on i2b2."
+  caption="High-recall tools cluster at 73-79% precision. The high-precision tool lets the most PHI through. Datasets differ, so read this as a trade-off, not a leaderboard."
+/>
+
+## Where do de-identification tools still miss PHI?
+
+Benchmarks hide the hardest category, because benchmark annotators share the tool builders' idea of what PHI looks like. A 2026 study from Baylor College of Medicine and Texas Children's Hospital names it **institutionally situated PHI**: "identifiers such as hospital abbreviations and building names whose status is locally determined" ([Palacios et al., 2026](https://arxiv.org/pdf/2608.17051)).
+
+On 100 pediatric oncology notes with 5,322 annotated PHI spans, they found:
+
+- Stanford's TiDE de-identification tool had 75.9% recall overall, and only 15.7% on "other unique ID," 47.9% on phone numbers and 65.0% on geographic data.
+- Claude Sonnet 4.6 with a baseline prompt reached 0.918 F1, but 61 of its 211 misses (29%) were institutional PHI, mostly hospital abbreviations and building or facility names.
+- Adding institution-specific categories to the prompt recovered 48 of those 61 misses.
+- The gold standard itself was wrong. The models flagged 414 spans that annotators had scored as false positives; expert review of 49 of them confirmed all as real PHI. In the authors' words, "what looked like over-redaction was largely PHI the annotators had missed."
+
+Two lessons follow. First, **a generic detector is not finished until it knows your institution**: campus names, ward codes, internal ID formats, local clinic abbreviations. That list is cheap to build and only someone inside the organization can build it. Second, **your evaluation labels have recall problems too**. If you only measure against a gold set, you will tune the detector to match the annotators' blind spots. Review disagreements between detectors and labels, not just disagreements with labels.
+
+General-purpose libraries say the same thing in their own docs. Microsoft Presidio's FAQ states that "there is no guarantee that Presidio will find all sensitive information" and that "additional systems and protections should be employed," and recommends custom recognizers as the way to close gaps ([Presidio FAQ](https://microsoft.github.io/presidio/faq/)).
+
+## Can an LLM do the de-identification itself?
+
+Yes, with two caveats that decide the architecture.
+
+The recall is real. In the Alberta study, Llama 3.3 70B with a one-shot prompt reached 0.99 recall and 0.75 precision on 204 rheumatology referral letters, and 0.94 recall at 0.73 precision on MIMIC-III discharge summaries ([Aghakasiri et al.](https://arxiv.org/html/2509.14464v1)). The Baylor results above show a frontier model beating a dedicated tool on F1 by a wide margin.
+
+**Caveat one: the de-identifier sees raw PHI.** If you use an LLM to scrub notes, that LLM call is itself PHI processing. Run an open-weight model on your own hardware, or call a hosted model only on an endpoint your BAA covers. The scrubber cannot be the thing you are trying to protect against.
+
+**Caveat two: over-redaction is not free.** The same Alberta team had clinicians review 500 false positives per model and found that "most (70-80%) false positives caused substantial changes in clinical information." For Llama 3.3 on MIMIC-III, 252 of 500 false positives changed clinically relevant content, 195 of them rated high severity. A redacted drug name, dose or eponymous disease ("Hashimoto's") turns a precise note into a misleading one. The surveyed systems combined with a clinical allowlist did much better: ClinicalBERT plus Presidio caused 14 clinically relevant changes in 500 on the rheumatology letters.
+
+So an LLM belongs in the detector ensemble, local or BAA-covered, and its output needs the same medical-term allowlist that rule-based tools use to protect drug names, lab names and eponyms.
+
+## Should you redact PHI or replace it with surrogates?
+
+Replace it. A **surrogate** is a realistic fake value of the same type: a fake name for a name, a shifted date for a date, a random MRN in the right format for an MRN.
+
+The reason is the residual risk you cannot remove. No detector reaches 100% recall, so some identifiers will survive. With `[NAME]` tags everywhere else, a surviving real name is the only name in the note and stands out. With surrogates, it is one plausible name among many. Carrell and colleagues tested this "hiding in plain sight" effect: reviewers reading surrogate-filled notes found only 6 of 47 residual identifiers in one corpus and 6 of 66 in another, so roughly 87-91% of the leaks went unnoticed ([Carrell et al., JAMIA 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3638183)). The authors call the study small and underpowered, and it did not test automated attackers, so treat surrogates as risk reduction, not as a guarantee.
+
+Surrogates also help the LLM. A model reasons better over "Ana Ruiz's daughter called on 05/02" than over "[NAME]'s [NAME] called on [DATE]." For that to work the replacement must be **consistent**: the same patient gets the same surrogate everywhere, and all of a patient's dates shift by the same offset so intervals survive. Microsoft's Azure de-identification service exposes exactly this as a `SURROGATE` operation alongside `TAG` and `REDACT`, and keeps replacements consistent and "relative temporal relationships between events" intact for data submitted in the same batch ([Microsoft Learn](https://learn.microsoft.com/en-us/azure/healthcare-apis/deidentification/overview)). The batch scope matters: if each note is sent separately, you need your own mapping store to keep a patient's surrogate stable across calls.
+
+A minimal version of the merge-and-replace step looks like this:
+
+```python
+import hashlib, hmac, random
+from datetime import timedelta
+
+def union_spans(*detector_outputs):
+    """Merge overlapping spans from all detectors. Any hit counts as PHI."""
+    spans = sorted(s for out in detector_outputs for s in out)  # (start, end, type)
+    merged = []
+    for start, end, kind in spans:
+        if merged and start <= merged[-1][1]:
+            prev = merged[-1]
+            merged[-1] = (prev[0], max(prev[1], end), prev[2])
+        else:
+            merged.append((start, end, kind))
+    return merged
+
+def patient_rng(patient_id: str, key: bytes) -> random.Random:
+    """Seed per patient with a secret key, so surrogates are stable but not derivable."""
+    seed = hmac.new(key, patient_id.encode(), hashlib.sha256).digest()
+    return random.Random(seed)
+
+def date_offset(rng: random.Random) -> timedelta:
+    return timedelta(days=rng.randint(-180, 180))  # one offset for all of this patient's dates
+```
+
+The keyed seed follows the HHS condition on re-identification codes: the surrogate is not derived from patient data without a secret that never leaves the vault. Store the real-to-surrogate mapping encrypted, inside the boundary, and log span counts and types rather than the spans themselves, or your logs become the PHI store.
+
+## How do you know the pipeline is working in production?
+
+Treat de-identification like any other model in production: it needs evals, monitoring and a release gate.
+
+- **A local recall set.** Sample notes from each department and note type, have two annotators label them, and adjudicate disagreements, including spans where your detectors disagree with the annotators. Report recall per identifier type, because overall recall hides a 15% recall on ID numbers.
+- **A clinical-loss check.** Have clinicians review a sample of false positives and count how many changed meaning, as the Alberta study did. This is the number that tells you whether the LLM output will still be useful.
+- **A residual scan at the gate.** Before text leaves, run the strictest pattern checks once more (MRN formats, phone numbers, your institution list) and block the request on a hit.
+- **Re-evaluate on every change.** A new note template, a new EHR module or a new campus name can drop recall without anyone noticing. The same discipline I described for agents in [pass@k vs pass^k](/blog/pass-k-agent-reliability) applies: run the eval repeatedly and report the worst case, not the average.
+
+## What I would do
+
+If I were putting an LLM in front of clinical notes at a hospital or life-sciences company, this is the order I would build it in:
+
+1. **Draw the boundary first.** List every system that will see prompt text: the model endpoint, batch jobs, traces, eval storage, tools. Check each against the vendor's BAA feature list. Anything not covered gets surrogated text only.
+2. **Ensemble for recall.** Rules for structured identifiers, a clinical NER model, and a local or BAA-covered LLM with an institution-specific list. Union their spans. Then apply a medical allowlist so drug names, doses and eponyms survive.
+3. **Surrogate, consistently.** Keyed per-patient surrogates and a single date offset per patient, with the mapping in an encrypted vault. Re-link only inside the boundary, only for a clinician who needs it.
+4. **Get an Expert Determination** for the pipeline if you need dates or longitudinal reasoning, which most clinical LLM use cases do. Give the expert your measured recall per identifier type; it is the evidence the analysis needs.
+5. **Gate the egress, not just the prompt.** Put the residual scan, tool allowlists and logging policy in one gateway that every model and tool call passes through. That is the same choke point I built [AgentOverwatch](/projects/agentoverwatch) around for agent security: one place where every call can be inspected and blocked.
+6. **Budget for humans.** The best numbers in this post came from teams that had clinicians and annotators review outputs. Recall audits and clinical-loss reviews are recurring work, not a launch task.
+
+None of this makes clinical text risk-free. It makes the residual risk measurable, small and documented, which is what both the regulation and a security review actually ask for.
