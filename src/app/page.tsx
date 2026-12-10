@@ -34,7 +34,8 @@ export default function Home() {
       </section>
 
       <section id="abilities" className="scroll-mt-20 border-t border-line py-20 sm:py-28">
-        <h2 className="mb-14 text-center font-display text-5xl leading-none sm:text-6xl">My Abilities</h2>
+        <h2 className="text-center font-display text-5xl leading-none sm:text-6xl">My Abilities</h2>
+        <p className="mx-auto mb-14 mt-5 max-w-xl text-center text-muted">I build production agentic systems that are <span className="text-fg">reliable</span> and <span className="text-fg">safe</span>, end to end.</p>
         <Abilities items={abilities} />
       </section>
     </div>

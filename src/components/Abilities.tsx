@@ -125,8 +125,8 @@ function Avatar() {
 
 /* Where each connector line lands on the figure, as fractions of the avatar box. */
 const ANCHORS: Array<[number, number]> = [
-  [0.44, 0.13], [0.3, 0.55], [0.44, 0.76], // left side: head, hand, knee
-  [0.6, 0.3], [0.7, 0.55], [0.56, 0.76], // right side: shoulder, hand, knee
+  [0.45, 0.12], [0.38, 0.32], [0.3, 0.55], [0.44, 0.8], // left: head, shoulder, hand, knee
+  [0.56, 0.16], [0.6, 0.4], [0.7, 0.55], [0.56, 0.8], // right: head, chest, hand, knee
 ];
 
 export function Abilities({ items }: { items: Ability[] }) {
@@ -135,7 +135,8 @@ export function Abilities({ items }: { items: Ability[] }) {
   const boxes = useRef<Array<HTMLDivElement | null>>([]);
   const [paths, setPaths] = useState<Array<{ d: string; ax: number; ay: number }>>([]);
   const [shown, setShown] = useState(false);
-  const left = items.slice(0, 3), right = items.slice(3, 6);
+  const half = Math.ceil(items.length / 2);
+  const left = items.slice(0, half), right = items.slice(half);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -146,7 +147,7 @@ export function Abilities({ items }: { items: Ability[] }) {
       const next = boxes.current.map((b, k) => {
         if (!b) return null;
         const br = b.getBoundingClientRect();
-        const isLeft = k < 3;
+        const isLeft = k < half;
         const bx = (isLeft ? br.right : br.left) - wr.left;
         const by = br.top + br.height / 2 - wr.top;
         const [fx, fy] = ANCHORS[k];
@@ -160,7 +161,7 @@ export function Abilities({ items }: { items: Ability[] }) {
     const ro = new ResizeObserver(measure);
     if (wrap.current) ro.observe(wrap.current);
     return () => ro.disconnect();
-  }, [items.length]);
+  }, [items.length, half]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -174,10 +175,10 @@ export function Abilities({ items }: { items: Ability[] }) {
     <div
       key={a.title}
       ref={(el) => { boxes.current[k] = el; }}
-      className={`ability-box rounded-2xl border border-line bg-surface/80 p-5 backdrop-blur ${shown ? "is-shown" : ""}`}
-      style={{ transitionDelay: `${300 + (k % 3) * 160 + (k >= 3 ? 80 : 0)}ms` }}
+      className={`ability-box rounded-2xl border border-line bg-surface/80 p-4 backdrop-blur ${shown ? "is-shown" : ""}`}
+      style={{ transitionDelay: `${300 + (k % half) * 140 + (k >= half ? 70 : 0)}ms` }}
     >
-      <h3 className="font-display text-2xl leading-tight">{a.title}</h3>
+      <h3 className="font-display text-[1.4rem] leading-tight">{a.title}</h3>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">{a.detail}</p>
       {a.proof && <Link href={a.proof.href} className="mt-3 inline-flex items-center gap-1.5 font-mono text-xs text-accent"><span className="draw">{a.proof.label}</span> →</Link>}
     </div>
@@ -195,9 +196,9 @@ export function Abilities({ items }: { items: Ability[] }) {
         ))}
       </svg>
       <div className="grid items-center gap-6 min-[900px]:grid-cols-[1fr_minmax(260px,340px)_1fr] min-[900px]:gap-10">
-        <div className="order-2 grid gap-5 min-[900px]:order-1 min-[900px]:gap-16">{left.map((a, k) => box(a, k))}</div>
+        <div className="order-2 grid gap-5 min-[900px]:order-1 min-[900px]:gap-6">{left.map((a, k) => box(a, k))}</div>
         <div ref={fig} className="order-1 mx-auto aspect-[3/5] w-full max-w-[300px] min-[900px]:order-2 min-[900px]:max-w-none"><Avatar /></div>
-        <div className="order-3 grid gap-5 min-[900px]:gap-16">{right.map((a, k) => box(a, k + 3))}</div>
+        <div className="order-3 grid gap-5 min-[900px]:gap-6">{right.map((a, k) => box(a, k + half))}</div>
       </div>
     </div>
   );
