@@ -75,7 +75,7 @@ html { scrollbar-color: var(--color-line) var(--color-bg); caret-color: var(--co
 .mg-warn-line { stroke: #f5a524; stroke-width: 1.2; }
 .mg-bar-bg { fill: #1c1c22; }
 .mg-bar { fill: var(--color-accent); transform-box: fill-box; transform-origin: left center; }
-.mg-ok-text { fill: #34d399; font-size: 11px !important; }
+.mg-ok-text { fill: #34d399; font-size: 14px !important; font-weight: 500; }
 .mg-dashed { fill: none; stroke: #33333b; stroke-dasharray: 6 6; }
 .mg-spin { fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-dasharray: 60 200; transform-box: fill-box; transform-origin: center; animation: mg-spin 2.4s linear infinite; }
 @keyframes mg-spin { to { transform: rotate(360deg); } }
@@ -126,14 +126,13 @@ html { scrollbar-color: var(--color-line) var(--color-bg); caret-color: var(--co
 .mg-paused .mg *, .mg-paused .mg { animation-play-state: paused !important; }
 
 /* ---------- Abilities ---------- */
-.ability-box { opacity: 0; transform: translateY(14px); transition: opacity 700ms cubic-bezier(.16,1,.3,1), transform 700ms cubic-bezier(.16,1,.3,1), border-color 300ms; }
-.ability-box.is-shown { opacity: 1; transform: none; }
-.ability-box:hover { border-color: color-mix(in oklab, var(--color-accent) 60%, transparent); }
-.ability-line path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1100ms cubic-bezier(.65,0,.35,1); }
-.ability-line circle { opacity: 0; transition: opacity 400ms 900ms; }
-.ability-line.is-shown path { stroke-dashoffset: 0; }
-.ability-line.is-shown circle { opacity: 1; }
-.ability-ping { transform-box: fill-box; transform-origin: center; animation: ability-ping 2.6s cubic-bezier(0,0,.2,1) infinite; }
+.ability-box { opacity: 0; transform: translateY(10px) scale(.98); transition: opacity 600ms cubic-bezier(.16,1,.3,1), transform 600ms cubic-bezier(.16,1,.3,1), border-color 300ms; }
+.ability-box.is-shown { opacity: 1; transform: none; transition-delay: 350ms; }
+.ability-line path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 600ms cubic-bezier(.65,0,.35,1); }
+.ability-line circle { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.2); transition: opacity 250ms, transform 300ms; }
+.ability-line.is-shown path { stroke-dashoffset: 0; transition-delay: 120ms; }
+.ability-line.is-shown circle { opacity: 1; transform: none; }
+.ability-line.is-shown .ability-ping { animation: ability-ping 2.6s cubic-bezier(0,0,.2,1) 600ms infinite; }
 @keyframes ability-ping { 0% { transform: scale(1); opacity: .8 } 80%,100% { transform: scale(3.2); opacity: 0 } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -141,3 +140,12 @@ html { scrollbar-color: var(--color-line) var(--color-bg); caret-color: var(--co
   .ability-line path { stroke-dashoffset: 0 !important; }
   .ow-p1, .ow-p2, .ow-p3 { opacity: 0 !important; }
 }
+
+/* Carousel track: swipeable, no visible scrollbar. */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Full-bleed carousel: slide is centred, neighbours peek to the screen edge. */
+.carousel-track { --slide: min(800px, 86vw); padding-inline: calc((100vw - var(--slide)) / 2); scroll-padding-inline: calc((100vw - var(--slide)) / 2); }
+.carousel-slide { width: var(--slide); }
+body { overflow-x: clip; }

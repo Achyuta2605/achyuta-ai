@@ -7,16 +7,16 @@ const mono = { fontFamily: "var(--font-mono)" } as const;
 /** AgentOverwatch: agent -> gateway -> tools. Two safe calls pass, a secret read is blocked. */
 export function OverwatchGraphic() {
   const tools = [
-    { y: 80, name: "github" },
-    { y: 160, name: "filesystem" },
-    { y: 240, name: "web.fetch" },
+    { y: 80, name: "GitHub" },
+    { y: 160, name: "Files" },
+    { y: 240, name: "Web" },
   ];
   return (
-    <svg viewBox="0 0 560 380" className="mg h-full w-full" role="img" aria-label="An AI agent's tool calls pass through AgentOverwatch. Safe calls reach their tools; a call that tries to read an SSH key is blocked.">
+    <svg viewBox="0 0 560 330" className="mg h-full w-full" role="img" aria-label="An AI agent's tool calls pass through AgentOverwatch. Safe calls reach their tools; a call that tries to read an SSH key is blocked.">
       <defs>
         <pattern id="ow-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#1c1c22" strokeWidth="1" /></pattern>
       </defs>
-      <rect width="560" height="380" fill="url(#ow-grid)" />
+      <rect width="560" height="330" fill="url(#ow-grid)" />
 
       {/* wires */}
       <path d="M140 160H250" className="mg-wire" />
@@ -26,100 +26,82 @@ export function OverwatchGraphic() {
       <g>
         <rect x="20" y="128" width="120" height="64" rx="12" className="mg-node" />
         <circle cx="44" cy="160" r="6" className="mg-dot-accent" />
-        <text x="58" y="156" className="mg-label">agent</text>
-        <text x="58" y="172" className="mg-sub" style={mono}>claude</text>
+        <text x="58" y="165" className="mg-label">AI agent</text>
       </g>
 
       {/* gateway */}
       <g className="mg-gate">
         <rect x="250" y="40" width="60" height="240" rx="14" className="mg-gate-body" />
         <path d="M280 138l14 6v10c0 9-6 15-14 18-8-3-14-9-14-18v-10z" className="mg-shield" />
-        <text x="280" y="30" textAnchor="middle" className="mg-label">AgentOverwatch</text>
+        <text x="280" y="30" textAnchor="middle" className="mg-sub">guardrail gateway</text>
       </g>
 
       {/* tools */}
       {tools.map((t) => (
         <g key={t.name}>
           <rect x="430" y={t.y - 22} width="110" height="44" rx="10" className="mg-node" />
-          <text x="485" y={t.y + 5} textAnchor="middle" className="mg-sub" style={mono}>{t.name}</text>
+          <text x="485" y={t.y + 5} textAnchor="middle" className="mg-sub">{t.name}</text>
         </g>
       ))}
 
       {/* packets: each travels agent -> gateway -> tool */}
-      <g className="ow-p1"><circle r="6" className="mg-packet-ok" /><text y="-16" textAnchor="middle" className="mg-chip" style={mono}>search_code</text></g>
-      <g className="ow-p2"><circle r="6" className="mg-packet-ok" /><text y="-16" textAnchor="middle" className="mg-chip" style={mono}>read_file README.md</text></g>
-      <g className="ow-p3"><circle r="6" className="mg-packet-bad" /><text x="8" y="-16" textAnchor="end" className="mg-chip-bad" style={mono}>read_file ~/.ssh/id_rsa</text></g>
+      <g className="ow-p1"><circle r="6" className="mg-packet-ok" /></g>
+      <g className="ow-p2"><circle r="6" className="mg-packet-ok" /></g>
+      <g className="ow-p3"><circle r="6" className="mg-packet-bad" /><text x="8" y="-16" textAnchor="end" className="mg-chip-bad" style={mono}>~/.ssh</text></g>
 
       <g className="ow-blocked">
-        <rect x="205" y="290" width="150" height="26" rx="13" className="mg-badge-bad" />
-        <text x="280" y="307" textAnchor="middle" className="mg-badge-text" style={mono}>BLOCKED · policy</text>
+        <rect x="235" y="292" width="90" height="26" rx="13" className="mg-badge-bad" />
+        <text x="280" y="309" textAnchor="middle" className="mg-badge-text">Blocked</text>
       </g>
 
-      {/* audit log */}
-      <g style={mono} className="mg-log">
-        <text y="340" className="ow-l1"><tspan x="20">✓ allow</tspan><tspan x="84">github.search_code</tspan><tspan x="300">0.4 ms</tspan></text>
-        <text y="356" className="ow-l2"><tspan x="20">✓ allow</tspan><tspan x="84">fs.read_file README.md</tspan><tspan x="300">0.4 ms</tspan></text>
-        <text y="372" className="ow-l3 mg-log-bad"><tspan x="20">✗ deny</tspan><tspan x="84">fs.read_file ~/.ssh/id_rsa</tspan><tspan x="300">secret path</tspan></text>
-      </g>
     </svg>
   );
 }
 
-/** TraceWarp: a recorded run, then a replay on a cheaper model that diverges at step 3. */
+/** TraceWarp: a recorded run, replayed on a cheaper model; the path diverges at step 3, cost drops, answer holds. */
 export function TraceWarpGraphic() {
-  const steps = ["llm", "grep", "read", "llm", "edit", "answer"];
-  const xs = steps.map((_, i) => 160 + i * 74);
+  const n = 6;
+  const xs = Array.from({ length: n }, (_, i) => 170 + i * 68);
   return (
-    <svg viewBox="0 0 560 380" className="mg h-full w-full" role="img" aria-label="TraceWarp replays a recorded agent run on a cheaper model, finds the first step where the path diverges, and compares cost and answer.">
+    <svg viewBox="0 0 560 330" className="mg h-full w-full" role="img" aria-label="TraceWarp replays a recorded agent run on a cheaper model, finds the step where the path diverges, and shows cost down 95% with the same answer.">
       <defs>
         <pattern id="tw-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#1c1c22" strokeWidth="1" /></pattern>
       </defs>
-      <rect width="560" height="380" fill="url(#tw-grid)" />
+      <rect width="560" height="330" fill="url(#tw-grid)" />
 
-      <text x="20" y="86" className="mg-label">recorded</text>
-      <text x="20" y="102" className="mg-sub" style={mono}>sonnet</text>
-      <text x="20" y="206" className="mg-label">replay</text>
-      <text x="20" y="222" className="mg-sub" style={mono}>haiku</text>
+      <text x="40" y="74" className="mg-label">Recorded run</text>
+      <text x="40" y="164" className="mg-label">Replay</text>
 
-      <path d={`M${xs[0]} 90H${xs[5]}`} className="mg-wire" />
-      <path d={`M${xs[0]} 210H${xs[5]}`} className="mg-wire tw-track" />
+      <path d={`M${xs[0]} 70H${xs[n - 1]}`} className="mg-wire" />
+      <path d={`M${xs[0]} 160H${xs[n - 1]}`} className="mg-wire" />
 
-      {steps.map((s, i) => (
-        <g key={`r${i}`} className="tw-rec" style={{ animationDelay: `${i * 0.18}s` }}>
-          <circle cx={xs[i]} cy="90" r="16" className="mg-node" />
-          <text x={xs[i]} y="94" textAnchor="middle" className="mg-chip" style={mono}>{s}</text>
-        </g>
+      {xs.map((x, i) => (
+        <circle key={`r${i}`} cx={x} cy="70" r="9" className="mg-node tw-rec" />
       ))}
 
-      {steps.map((s, i) => {
+      {xs.map((x, i) => {
         const diverged = i === 2;
-        const label = diverged ? "skip" : s;
         return (
           <g key={`p${i}`}>
-            {!diverged && <path d={`M${xs[i]} 108V192`} className={`mg-match tw-m${i}`} />}
-            <g className={`tw-rep tw-r${i}`}>
-              <circle cx={xs[i]} cy="210" r="16" className={diverged ? "mg-node-warn" : "mg-node"} />
-              <text x={xs[i]} y="214" textAnchor="middle" className={diverged ? "mg-chip-warn" : "mg-chip"} style={mono}>{label}</text>
-            </g>
+            {!diverged && <path d={`M${x} 82V148`} className={`mg-match tw-m${i}`} />}
+            <circle cx={x} cy="160" r="9" className={`${diverged ? "mg-node-warn" : "mg-node"} tw-rep tw-r${i}`} />
           </g>
         );
       })}
 
       <g className="tw-flag">
-        <path d={`M${xs[2]} 230V250`} className="mg-warn-line" />
-        <rect x={xs[2] - 92} y="250" width="184" height="24" rx="12" className="mg-badge-warn" />
-        <text x={xs[2]} y="266" textAnchor="middle" className="mg-badge-text" style={mono}>first divergence · step 3</text>
+        <path d={`M${xs[2]} 172V190`} className="mg-warn-line" />
+        <rect x={xs[2] - 52} y="190" width="104" height="24" rx="12" className="mg-badge-warn" />
+        <text x={xs[2]} y="206" textAnchor="middle" className="mg-badge-text">Changed here</text>
       </g>
 
-      {/* cost bars */}
-      <g style={mono}>
-        <text x="20" y="310" className="mg-sub">cost</text>
-        <rect x="80" y="300" width="390" height="10" rx="5" className="mg-bar-bg" />
-        <rect x="80" y="300" width="390" height="10" rx="5" className="mg-bar tw-cost" />
-        <text x="482" y="310" className="mg-sub tw-cost-label">−95%</text>
-        <text x="20" y="350" className="mg-sub">answer</text>
-        <text x="80" y="350" className="mg-ok-text tw-answer">same ✓  ·  tool path changed</text>
-      </g>
+      <text x="40" y="264" className="mg-label">Cost</text>
+      <rect x="170" y="254" width="340" height="12" rx="6" className="mg-bar-bg" />
+      <rect x="170" y="254" width="340" height="12" rx="6" className="mg-bar tw-cost" />
+      <text x="200" y="265" className="mg-label tw-cost-label">−95%</text>
+
+      <text x="40" y="304" className="mg-label">Answer</text>
+      <text x="170" y="304" className="mg-ok-text tw-answer">Same ✓</text>
     </svg>
   );
 }
@@ -127,8 +109,8 @@ export function TraceWarpGraphic() {
 /** Placeholder slide until Achyuta sends the real project list. */
 export function UpcomingGraphic() {
   return (
-    <svg viewBox="0 0 560 380" className="mg h-full w-full" role="img" aria-label="Next project, in progress">
-      <rect x="40" y="40" width="480" height="300" rx="20" className="mg-dashed" />
+    <svg viewBox="0 0 560 330" className="mg h-full w-full" role="img" aria-label="Next project, in progress">
+      <rect x="40" y="30" width="480" height="270" rx="20" className="mg-dashed" />
       <circle cx="280" cy="175" r="40" className="mg-wire" />
       <circle cx="280" cy="175" r="40" className="mg-spin" />
       <text x="280" y="250" textAnchor="middle" className="mg-label">Next build</text>

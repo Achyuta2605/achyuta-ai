@@ -1,113 +1,127 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProjectGraphic } from "@/components/ProjectGraphics";
 
-export type Slide = { slug: string; name: string; tagline: string; status: string; stack: string[]; href?: string };
+export type Slide = { slug: string; name: string; summary: string; tags: string[]; href?: string };
 
-const AUTOPLAY_MS = 9000;
-
+/**
+ * Native scroll-snap carousel: finger swipe, trackpad and momentum come from the
+ * browser, so it works the same on every phone. Dots and arrows scroll to a slide.
+ */
 export function ProjectCarousel({ slides }: { slides: Slide[] }) {
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [visible, setVisible] = useState(true);
-  const root = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const swiped = useRef(false);
+  const track = useRef<HTMLDivElement>(null);
+  const items = useRef<Array<HTMLElement | null>>([]);
+  const [active, setActive] = useState(0);
+  const [onScreen, setOnScreen] = useState(true);
   const n = slides.length;
-  const go = useCallback((k: number) => setI(((k % n) + n) % n), [n]);
 
-  // Only animate while the carousel is on screen.
+  // Active slide = the one whose centre is nearest the track's centre.
   useEffect(() => {
-    const el = root.current;
+    const root = track.current;
+    if (!root) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const mid = root.scrollLeft + root.clientWidth / 2;
+        let best = 0, dist = Infinity;
+        items.current.forEach((el, k) => {
+          if (!el) return;
+          const d = Math.abs(el.offsetLeft + el.clientWidth / 2 - mid);
+          if (d < dist) { dist = d; best = k; }
+        });
+        setActive(best);
+      });
+    };
+    onScroll();
+    root.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => { cancelAnimationFrame(raf); root.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
+  }, [n]);
+
+  // Pause the motion graphics when the carousel is off screen.
+  useEffect(() => {
+    const el = track.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.25 });
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { threshold: 0.2 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (paused || !visible || n < 2) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setTimeout(() => go(i + 1), AUTOPLAY_MS);
-    return () => clearTimeout(t);
-  }, [i, paused, visible, n, go]);
+  const go = (k: number) => {
+    const root = track.current, el = items.current[Math.max(0, Math.min(n - 1, k))];
+    if (!root || !el) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.scrollTo({ left: el.offsetLeft - (root.clientWidth - el.clientWidth) / 2, behavior: smooth ? "smooth" : "auto" });
+  };
 
   return (
-    <div
-      ref={root}
-      className="relative"
-      role="region"
-      aria-roledescription="carousel"
-      aria-label="Projects"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight") go(i + 1);
-        if (e.key === "ArrowLeft") go(i - 1);
-      }}
-    >
+    <div role="region" aria-roledescription="carousel" aria-label="Projects" className="mx-[calc(50%-50vw)]">
       <div
-        className="overflow-hidden [--slide:88%] md:[--slide:92%]"
-        onClickCapture={(e) => { if (swiped.current) { e.preventDefault(); swiped.current = false; } }}
-        onPointerDown={(e) => { swiped.current = false; drag.current = { x: e.clientX, y: e.clientY }; }}
-        onPointerUp={(e) => {
-          const d = drag.current; drag.current = null;
-          if (!d) return;
-          const dx = e.clientX - d.x;
-          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - d.y)) { swiped.current = true; go(dx < 0 ? i + 1 : i - 1); }
+        ref={track}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") { e.preventDefault(); go(active + 1); }
+          if (e.key === "ArrowLeft") { e.preventDefault(); go(active - 1); }
         }}
+        className="carousel-track no-scrollbar relative flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-2 focus-visible:outline-none sm:gap-6"
       >
-        <div className="flex gap-4 transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]" style={{ transform: `translateX(calc(-${i} * (var(--slide) + 1rem)))` }}>
-          {slides.map((s, k) => {
-            const active = k === i;
-            const body = (
-              <>
-                <div className={`relative aspect-[56/38] w-full md:w-[58%] ${active && visible ? "" : "mg-paused"}`}>
-                  {/* key restarts the loop each time a slide comes into view */}
-                  <ProjectGraphic key={active ? `on-${i}` : "off"} slug={s.slug} />
+        {slides.map((s, k) => {
+          const isActive = k === active;
+          const card = (
+            <>
+              <div className={`overflow-hidden rounded-[1.75rem] border bg-surface transition-colors duration-500 ${isActive ? "border-line" : "border-line/50"} ${s.href ? "group-hover:border-accent/50" : ""}`}>
+                <div className={`aspect-[56/33] w-full ${isActive && onScreen ? "" : "mg-paused"}`}>
+                  {/* the key restarts the loop each time a slide becomes the active one */}
+                  <ProjectGraphic key={isActive ? `on-${active}` : "off"} slug={s.slug} />
                 </div>
-                <div className="flex flex-1 flex-col justify-center gap-4 p-6 sm:p-10">
-                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Project #{k + 1} · {s.status}</p>
+              </div>
+              <div className="px-1 pt-6">
+                <div className="flex items-baseline justify-between gap-4">
                   <h3 className="font-display text-4xl leading-none sm:text-5xl">{s.name}</h3>
-                  <p className="max-w-md text-muted">{s.tagline}</p>
-                  <p className="font-mono text-xs text-muted">{s.stack.slice(0, 4).join(" · ")}</p>
-                  {s.href && <span className="mt-2 inline-flex items-center gap-2 text-sm text-fg"><span className="draw">See what I built</span> <span aria-hidden className="transition group-hover:translate-x-1">→</span></span>}
+                  {s.href && <span className="shrink-0 text-sm text-muted underline decoration-line underline-offset-4 transition-colors group-hover:text-fg group-hover:decoration-accent">View project</span>}
                 </div>
-              </>
-            );
-            return (
-              <div key={s.slug} className={`w-[var(--slide)] shrink-0 overflow-hidden rounded-3xl border border-line bg-surface/60 transition-opacity duration-700 ${active ? "" : "opacity-40"}`} role="group" aria-roledescription="slide" aria-label={`${k + 1} of ${n}: ${s.name}`} aria-hidden={!active} inert={!active}>
-                {s.href ? (
-                  <Link href={s.href} draggable={false} className="group flex flex-col md:flex-row md:items-stretch">{body}</Link>
-                ) : (
-                  <div className="flex flex-col md:flex-row md:items-stretch">{body}</div>
+                <p className="mt-4 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">{s.summary}</p>
+                {s.tags.length > 0 && (
+                  <ul className="mt-5 flex flex-wrap gap-2" aria-label="Skills shown">
+                    {s.tags.map((t) => <li key={t} className="rounded-full border border-line px-3 py-1 text-xs text-fg/80">{t}</li>)}
+                  </ul>
                 )}
               </div>
-            );
-          })}
-        </div>
+            </>
+          );
+          return (
+            <article
+              key={s.slug}
+              ref={(el) => { items.current[k] = el; }}
+              data-index={k}
+              aria-roledescription="slide"
+              aria-label={`${k + 1} of ${n}: ${s.name}`}
+              className={`carousel-slide shrink-0 snap-center transition-opacity duration-500 ${isActive ? "opacity-100" : "opacity-40"}`}
+            >
+              {s.href ? <Link href={s.href} className="group block" draggable={false}>{card}</Link> : <div>{card}</div>}
+            </article>
+          );
+        })}
       </div>
 
       {n > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-6">
-          <button type="button" onClick={() => go(i - 1)} aria-label="Previous project" className="grid size-9 place-items-center rounded-full border border-line text-muted transition hover:border-accent hover:text-fg">←</button>
-          <div className="flex items-center gap-3">
+        <div className="mt-8 flex items-center justify-center gap-5">
+          <button type="button" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous project" className="hidden size-10 place-items-center rounded-full border border-line text-muted transition hover:border-accent hover:text-fg disabled:opacity-30 sm:grid">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+          </button>
+          <div className="flex items-center gap-1">
             {slides.map((s, k) => (
-              <button
-                key={s.slug}
-                type="button"
-                onClick={() => go(k)}
-                aria-label={`Show project ${k + 1}: ${s.name}`}
-                aria-current={k === i}
-                className={`h-2.5 rounded-full transition-all duration-500 ${k === i ? "w-8 bg-accent" : "w-2.5 bg-line hover:bg-muted"}`}
-              />
+              <button key={s.slug} type="button" onClick={() => go(k)} aria-label={`Show ${s.name}`} aria-current={k === active} className="grid h-8 w-8 place-items-center">
+                <span className={`block h-2 rounded-full transition-all duration-500 ${k === active ? "w-7 bg-accent" : "w-2 bg-line"}`} />
+              </button>
             ))}
           </div>
-          <button type="button" onClick={() => go(i + 1)} aria-label="Next project" className="grid size-9 place-items-center rounded-full border border-line text-muted transition hover:border-accent hover:text-fg">→</button>
+          <button type="button" onClick={() => go(active + 1)} disabled={active === n - 1} aria-label="Next project" className="hidden size-10 place-items-center rounded-full border border-line text-muted transition hover:border-accent hover:text-fg disabled:opacity-30 sm:grid">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+          </button>
         </div>
       )}
     </div>

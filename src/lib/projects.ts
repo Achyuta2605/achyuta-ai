@@ -2,6 +2,10 @@ export type Project = {
   slug: string;
   name: string;
   tagline: string;
+  /** Crisp recruiter-facing summary for the home carousel. */
+  summary?: string;
+  /** Search terms recruiters use (AI system design vocabulary). */
+  tags?: string[];
   status: string;
   featured: boolean;
   stack: string[];
@@ -17,6 +21,9 @@ const allProjects: Project[] = [
     slug: "agentoverwatch",
     name: "AgentOverwatch",
     tagline: "A security gateway between AI agents and their tools.",
+    summary:
+      "A production security gateway for AI agents. It sits between agents and their MCP tools, enforces guardrails and human approvals, blocks prompt injection, secret reads and runaway loops, and logs every tool call, for under 1 ms of overhead.",
+    tags: ["AI security", "Guardrails", "MCP gateway", "Observability"],
     status: "Private beta",
     featured: true,
     stack: ["TypeScript", "Node 22", "MCP SDK", "Claude Haiku + Sonnet", "SQLite", "Hono", "React"],
@@ -41,6 +48,9 @@ const allProjects: Project[] = [
     slug: "tracewarp",
     name: "TraceWarp",
     tagline: "Record real AI agent runs, then replay them to see what breaks before you change a model or prompt.",
+    summary:
+      "Regression testing for production AI agents. It records real agent runs, replays them on a new model or prompt, pinpoints the exact step where behaviour changes, and scores quality and cost before you ship. One switch cut cost 95% with zero answers changed.",
+    tags: ["LLM evaluations", "Reliability", "Model routing", "Cost optimization"],
     status: "Open source",
     featured: true,
     stack: ["TypeScript", "Node 22", "Anthropic SDK", "MCP SDK", "Claude Agent SDK", "Vitest"],

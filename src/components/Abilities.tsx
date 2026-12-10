@@ -123,82 +123,142 @@ function Avatar() {
   return <canvas ref={ref} className="h-full w-full" aria-hidden />;
 }
 
-/* Where each connector line lands on the figure, as fractions of the avatar box. */
-const ANCHORS: Array<[number, number]> = [
-  [0.45, 0.12], [0.38, 0.32], [0.3, 0.55], [0.44, 0.8], // left: head, shoulder, hand, knee
-  [0.56, 0.16], [0.6, 0.4], [0.7, 0.55], [0.56, 0.8], // right: head, chest, hand, knee
-];
+/*
+ * Where each line starts on the figure, as fractions of the avatar box.
+ * Ability i sits on the left when i is even, on the right when odd, row = i/2.
+ */
+const ANCHORS: Record<"left" | "right", Array<[number, number]>> = {
+  left: [[0.45, 0.12], [0.38, 0.3], [0.3, 0.5], [0.45, 0.93]], // head, shoulder, hand, foot
+  right: [[0.55, 0.12], [0.62, 0.3], [0.7, 0.5], [0.55, 0.93]],
+};
+
+type Line = { d: string; ax: number; ay: number };
 
 export function Abilities({ items }: { items: Ability[] }) {
-  const wrap = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const fig = useRef<HTMLDivElement>(null);
   const boxes = useRef<Array<HTMLDivElement | null>>([]);
-  const [paths, setPaths] = useState<Array<{ d: string; ax: number; ay: number }>>([]);
-  const [shown, setShown] = useState(false);
-  const half = Math.ceil(items.length / 2);
-  const left = items.slice(0, half), right = items.slice(half);
+  const [desktop, setDesktop] = useState(false);
+  const [count, setCount] = useState(0); // how many abilities are revealed
+  const [lines, setLines] = useState<Array<Line | null>>([]);
+  const n = items.length;
+  const rows = Math.ceil(n / 2);
+  const side = (i: number) => (i % 2 === 0 ? "left" : "right") as "left" | "right";
+  const leftIdx = items.map((_, i) => i).filter((i) => i % 2 === 0);
+  const rightIdx = items.map((_, i) => i).filter((i) => i % 2 === 1);
 
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 900px)");
+    const set = () => setDesktop(mq.matches);
+    set();
+    mq.addEventListener("change", set);
+    return () => mq.removeEventListener("change", set);
+  }, []);
+
+  // Desktop: the stage pins while you scroll, and each step of scroll reveals the next ability.
+  useEffect(() => {
+    if (!desktop) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setCount(n); return; }
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = section.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const total = el.offsetHeight - window.innerHeight;
+        const p = Math.max(0, Math.min(1, -r.top / Math.max(1, total)));
+        setCount(r.top > window.innerHeight * 0.35 ? 0 : Math.min(n, Math.floor(p * (n + 0.6)) + 1));
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
+  }, [desktop, n]);
+
+  // Mobile: each ability appears as it scrolls into view.
+  useEffect(() => {
+    if (desktop) return;
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) setCount((c) => Math.max(c, Number((e.target as HTMLElement).dataset.index) + 1));
+    }, { threshold: 0.5 });
+    boxes.current.forEach((b) => b && io.observe(b));
+    return () => io.disconnect();
+  }, [desktop, n]);
+
+  // Connector geometry: from a point on the body, out and across to the box.
   useLayoutEffect(() => {
+    if (!desktop) { setLines([]); return; }
     const measure = () => {
-      const W = wrap.current, F = fig.current;
-      if (!W || !F) return;
-      const wr = W.getBoundingClientRect(), fr = F.getBoundingClientRect();
-      if (window.innerWidth < 900) { setPaths([]); return; }
-      const next = boxes.current.map((b, k) => {
+      const S = stage.current, F = fig.current;
+      if (!S || !F) return;
+      const sr = S.getBoundingClientRect(), fr = F.getBoundingClientRect();
+      setLines(items.map((_, i) => {
+        const b = boxes.current[i];
         if (!b) return null;
         const br = b.getBoundingClientRect();
-        const isLeft = k < half;
-        const bx = (isLeft ? br.right : br.left) - wr.left;
-        const by = br.top + br.height / 2 - wr.top;
-        const [fx, fy] = ANCHORS[k];
-        const ax = fr.left - wr.left + fx * fr.width, ay = fr.top - wr.top + fy * fr.height;
-        const mx = bx + (ax - bx) * 0.45;
-        return { d: `M${bx} ${by}H${mx}L${ax} ${ay}`, ax, ay };
-      }).filter(Boolean) as Array<{ d: string; ax: number; ay: number }>;
-      setPaths(next);
+        const s = side(i);
+        const [fx, fy] = ANCHORS[s][Math.floor(i / 2) % 4];
+        const ax = fr.left - sr.left + fx * fr.width, ay = fr.top - sr.top + fy * fr.height;
+        const bx = (s === "left" ? br.right : br.left) - sr.left, by = br.top + br.height / 2 - sr.top;
+        const mx = ax + (bx - ax) * 0.5;
+        return { d: `M${ax} ${ay}L${mx} ${by}H${bx}`, ax, ay };
+      }));
     };
     measure();
     const ro = new ResizeObserver(measure);
-    if (wrap.current) ro.observe(wrap.current);
+    if (stage.current) ro.observe(stage.current);
     return () => ro.disconnect();
-  }, [items.length, half]);
+  }, [desktop, items]);
 
-  useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect(); } }, { threshold: 0.3 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const box = (a: Ability, k: number) => (
+  const box = (a: Ability, i: number) => (
     <div
       key={a.title}
-      ref={(el) => { boxes.current[k] = el; }}
-      className={`ability-box rounded-2xl border border-line bg-surface/80 p-4 backdrop-blur ${shown ? "is-shown" : ""}`}
-      style={{ transitionDelay: `${300 + (k % half) * 140 + (k >= half ? 70 : 0)}ms` }}
+      data-index={i}
+      ref={(el) => { boxes.current[i] = el; }}
+      className={`ability-box relative rounded-2xl border border-line bg-surface/90 p-4 ${i < count ? "is-shown" : ""}`}
     >
-      <h3 className="font-display text-[1.4rem] leading-tight">{a.title}</h3>
+      <div className="flex items-baseline gap-3">
+        <span className="font-display text-2xl leading-none text-accent tabular">{i + 1}</span>
+        <h3 className="font-display text-[1.35rem] leading-tight">{a.title}</h3>
+      </div>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">{a.detail}</p>
-      {a.proof && <Link href={a.proof.href} className="mt-3 inline-flex items-center gap-1.5 font-mono text-xs text-accent"><span className="draw">{a.proof.label}</span> →</Link>}
+      {a.proof && <Link href={a.proof.href} className="mt-2 inline-block text-xs text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">{a.proof.label}</Link>}
     </div>
   );
 
+  if (!desktop) {
+    return (
+      <div className="pt-10">
+        <div className="mx-auto aspect-[3/5] w-full max-w-[220px]"><Avatar /></div>
+        <ol className="relative mt-6 grid gap-4 border-l border-accent/40 pl-5">
+          {items.map((a, i) => <li key={a.title} className="relative before:absolute before:-left-5 before:top-7 before:h-px before:w-5 before:bg-accent/40">{box(a, i)}</li>)}
+        </ol>
+      </div>
+    );
+  }
+
   return (
-    <div ref={wrap} className="relative">
-      <svg className="pointer-events-none absolute inset-0 hidden h-full w-full overflow-visible min-[900px]:block" aria-hidden>
-        {paths.map((p, k) => (
-          <g key={k} className={`ability-line ${shown ? "is-shown" : ""}`} style={{ transitionDelay: `${k * 120}ms` }}>
-            <path d={p.d} pathLength={1} fill="none" stroke="var(--color-accent)" strokeOpacity="0.55" strokeWidth="1.2" />
-            <circle cx={p.ax} cy={p.ay} r="4" fill="var(--color-bg)" stroke="var(--color-accent)" strokeWidth="1.5" />
-            <circle cx={p.ax} cy={p.ay} r="4" className="ability-ping" fill="none" stroke="var(--color-accent)" />
-          </g>
-        ))}
-      </svg>
-      <div className="grid items-center gap-6 min-[900px]:grid-cols-[1fr_minmax(260px,340px)_1fr] min-[900px]:gap-10">
-        <div className="order-2 grid gap-5 min-[900px]:order-1 min-[900px]:gap-6">{left.map((a, k) => box(a, k))}</div>
-        <div ref={fig} className="order-1 mx-auto aspect-[3/5] w-full max-w-[300px] min-[900px]:order-2 min-[900px]:max-w-none"><Avatar /></div>
-        <div className="order-3 grid gap-5 min-[900px]:gap-6">{right.map((a, k) => box(a, k + half))}</div>
+    <div ref={section} style={{ height: `calc(100vh + ${n * 32}vh)` }} className="relative">
+      <div className="sticky top-14 flex h-[calc(100vh-3.5rem)] items-center">
+        <div ref={stage} className="relative w-full">
+          <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+            {lines.map((l, i) => l && (
+              <g key={i} className={`ability-line ${i < count ? "is-shown" : ""}`}>
+                <circle cx={l.ax} cy={l.ay} r="4.5" fill="var(--color-accent)" />
+                <circle cx={l.ax} cy={l.ay} r="4.5" className="ability-ping" fill="none" stroke="var(--color-accent)" />
+                <path d={l.d} pathLength={1} fill="none" stroke="var(--color-accent)" strokeOpacity="0.6" strokeWidth="1.25" />
+              </g>
+            ))}
+          </svg>
+          <div className="grid grid-cols-[1fr_minmax(220px,300px)_1fr] items-center gap-10">
+            <div className="grid gap-4" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{leftIdx.map((i) => box(items[i], i))}</div>
+            <div ref={fig} className="aspect-[3/5] w-full"><Avatar /></div>
+            <div className="grid gap-4" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{rightIdx.map((i) => box(items[i], i))}</div>
+          </div>
+        </div>
       </div>
     </div>
   );
