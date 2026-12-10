@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ability } from "@/lib/abilities";
+import { Highlight } from "@/components/Highlight";
 
 type Outcome = { title: string; detail: string };
 
@@ -225,12 +226,10 @@ export function Abilities({ items, outcome }: { items: Ability[]; outcome: Outco
       <div className="flex items-baseline gap-3">
         <span className="font-display text-2xl leading-none text-accent tabular" aria-hidden>{i + 1}</span>
         <div>
-          <h3 className="font-display text-[1.3rem] leading-tight">{a.title}</h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted">{a.detail}</p>
-          <p className="mt-2 text-xs text-fg/70">
-            {a.skill}
-            {a.proof && <> · <Link href={a.proof.href} className="text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">Proof: {a.proof.label}</Link></>}
-          </p>
+          <p className="skill-chip">{a.skill}</p>
+          <h3 className="mt-2 font-display text-[1.3rem] leading-tight">{a.title}</h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted"><Highlight text={a.detail} className="font-medium text-fg" /></p>
+          {a.proof && <Link href={a.proof.href} className="mt-1.5 inline-block text-xs text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">Proof: {a.proof.label}</Link>}
         </div>
       </div>
     </div>
@@ -239,7 +238,7 @@ export function Abilities({ items, outcome }: { items: Ability[]; outcome: Outco
   const outcomeCard = (
     <div data-index={n} ref={(el) => { boxes.current[n] = el; }} className={`ability-box rounded-2xl border border-accent/60 bg-accent/10 px-4 py-4 text-center ${count > n ? "is-shown" : ""}`}>
       <h3 className="font-display text-2xl leading-none">{outcome.title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-fg/85">{outcome.detail}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-fg/85"><Highlight text={outcome.detail} /></p>
     </div>
   );
 

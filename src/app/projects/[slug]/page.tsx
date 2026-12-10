@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { JsonLd } from "@/components/JsonLd";
 import { ProjectGraphic } from "@/components/ProjectGraphics";
+import { Highlight } from "@/components/Highlight";
 import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
 
@@ -30,7 +31,8 @@ export default async function ProjectPage({ params }: Props) {
         <h1 className="font-display text-5xl leading-none sm:text-6xl">{p.name}</h1>
         <span className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">{p.status}</span>
       </div>
-      <p className="mt-3 text-lg text-muted">{p.tagline}</p>
+      <p className="mt-3 text-lg text-muted">{p.summary ? <Highlight text={p.summary} className="font-medium text-fg" /> : p.tagline}</p>
+      {p.tags && <ul className="mt-5 flex flex-wrap gap-2" aria-label="Skills shown">{p.tags.map((t) => <li key={t} className="skill-chip">{t}</li>)}</ul>}
       <figure className="mt-8 overflow-hidden rounded-2xl border border-line bg-surface/60">
         <div className="aspect-[56/38] w-full"><ProjectGraphic slug={p.slug} /></div>
         <figcaption className="border-t border-line px-4 py-2.5 font-mono text-xs text-muted">How {p.name} works, in one loop</figcaption>
@@ -41,7 +43,7 @@ export default async function ProjectPage({ params }: Props) {
       </div>
       {p.image && <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-xl border border-line"><Image src={p.image} alt={`${p.name} screenshot`} fill sizes="768px" className="object-cover object-top" /></div>}
       <div className="prose-article mt-4">
-        {p.results.length > 0 && (<><h2>Results</h2><ul>{p.results.map((r) => <li key={r}>{r}</li>)}</ul></>)}
+        {p.results.length > 0 && (<><h2>Results</h2><ul>{p.results.map((r) => <li key={r} className="text-fg">{r}</li>)}</ul></>)}
         <h2>Stack</h2><p className="font-mono text-sm">{p.stack.join(" · ")}</p>
         {p.repo && <p><a href={p.repo}>View the code on GitHub</a></p>}
       </div>

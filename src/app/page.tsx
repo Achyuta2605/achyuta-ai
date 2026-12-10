@@ -2,6 +2,7 @@ import { Abilities } from "@/components/Abilities";
 import { ProjectCarousel, type Slide } from "@/components/ProjectCarousel";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/JsonLd";
+import { plain } from "@/components/Highlight";
 import { abilities, outcome } from "@/lib/abilities";
 import { site } from "@/lib/site";
 import { projects } from "@/lib/projects";
@@ -37,7 +38,7 @@ export default function Home() {
           url: site.url,
           sameAs: [site.links.linkedin, site.links.github].filter(Boolean),
           knowsAbout: [...abilities.map((a) => a.skill), ...site.skills],
-          owns: projects.map((p) => ({ "@type": "SoftwareSourceCode", name: p.name, description: p.summary ?? p.tagline, url: `${site.url}/projects/${p.slug}`, codeRepository: p.repo })),
+          owns: projects.map((p) => ({ "@type": "SoftwareSourceCode", name: p.name, description: plain(p.summary ?? p.tagline), url: `${site.url}/projects/${p.slug}`, codeRepository: p.repo })),
         },
       }} />
       <section className="enter pb-10 pt-12 text-center sm:pb-12 sm:pt-16">
@@ -51,7 +52,7 @@ export default function Home() {
 
       <section id="abilities" className="scroll-mt-20 border-t border-line pt-20 sm:pt-28">
         <h2 className="text-center font-display text-5xl leading-none sm:text-6xl">My Abilities</h2>
-        <p className="mx-auto mt-5 max-w-xl text-center text-muted">How I take a company from &ldquo;we want AI&rdquo; to AI agents running in production.</p>
+        <p className="mx-auto mt-5 max-w-xl text-center text-muted">How I take a company from &ldquo;we want AI&rdquo; to <span className="text-fg">AI agents running in production</span>.</p>
         <Abilities items={abilities} outcome={outcome} />
       </section>
     </div>

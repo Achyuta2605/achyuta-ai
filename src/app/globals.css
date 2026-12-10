@@ -149,3 +149,6 @@ html { scrollbar-color: var(--color-line) var(--color-bg); caret-color: var(--co
 .carousel-track { --slide: min(800px, 86vw); padding-inline: calc((100vw - var(--slide)) / 2); scroll-padding-inline: calc((100vw - var(--slide)) / 2); }
 .carousel-slide { width: var(--slide); }
 body { overflow-x: clip; }
+
+/* Key terms recruiters scan for: AI system design skills and project tags. */
+.skill-chip { display: inline-block; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; color: #b9c8ff; background: color-mix(in oklab, var(--color-accent) 16%, transparent); border: 1px solid color-mix(in oklab, var(--color-accent) 45%, transparent); }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ProjectGraphic } from "@/components/ProjectGraphics";
+import { Highlight } from "@/components/Highlight";
 
 export type Slide = { slug: string; name: string; summary: string; tags: string[]; href?: string };
 
@@ -83,10 +84,10 @@ export function ProjectCarousel({ slides }: { slides: Slide[] }) {
                   <h3 className="font-display text-4xl leading-none sm:text-5xl">{s.name}</h3>
                   {s.href && <span className="shrink-0 text-sm text-muted underline decoration-line underline-offset-4 transition-colors group-hover:text-fg group-hover:decoration-accent">View project</span>}
                 </div>
-                <p className="mt-4 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted">{s.summary}</p>
+                <p className="mt-4 max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted"><Highlight text={s.summary} className="font-medium text-fg" /></p>
                 {s.tags.length > 0 && (
                   <ul className="mt-5 flex flex-wrap gap-2" aria-label="Skills shown">
-                    {s.tags.map((t) => <li key={t} className="rounded-full border border-line px-3 py-1 text-xs text-fg/80">{t}</li>)}
+                    {s.tags.map((t) => <li key={t} className="skill-chip">{t}</li>)}
                   </ul>
                 )}
               </div>
