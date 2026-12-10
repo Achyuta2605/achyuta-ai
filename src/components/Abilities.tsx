@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Ability } from "@/lib/abilities";
 
+type Outcome = { title: string; detail: string };
+
 type V3 = [number, number, number];
 
 /* ---------- point-cloud human, built once ---------- */
@@ -134,7 +136,7 @@ const ANCHORS: Record<"left" | "right", Array<[number, number]>> = {
 
 type Line = { d: string; ax: number; ay: number };
 
-export function Abilities({ items }: { items: Ability[] }) {
+export function Abilities({ items, outcome }: { items: Ability[]; outcome: Outcome }) {
   const section = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const fig = useRef<HTMLDivElement>(null);
@@ -159,7 +161,7 @@ export function Abilities({ items }: { items: Ability[] }) {
   // Desktop: the stage pins while you scroll, and each step of scroll reveals the next ability.
   useEffect(() => {
     if (!desktop) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setCount(n); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setCount(n + 1); return; }
     let raf = 0;
     const onScroll = () => {
       cancelAnimationFrame(raf);
@@ -169,7 +171,7 @@ export function Abilities({ items }: { items: Ability[] }) {
         const r = el.getBoundingClientRect();
         const total = el.offsetHeight - window.innerHeight;
         const p = Math.max(0, Math.min(1, -r.top / Math.max(1, total)));
-        setCount(r.top > window.innerHeight * 0.35 ? 0 : Math.min(n, Math.floor(p * (n + 0.6)) + 1));
+        setCount(r.top > window.innerHeight * 0.35 ? 0 : Math.min(n + 1, Math.floor(p * (n + 1.6)) + 1));
       });
     };
     onScroll();
@@ -218,14 +220,26 @@ export function Abilities({ items }: { items: Ability[] }) {
       key={a.title}
       data-index={i}
       ref={(el) => { boxes.current[i] = el; }}
-      className={`ability-box relative rounded-2xl border border-line bg-surface/90 p-4 ${i < count ? "is-shown" : ""}`}
+      className={`ability-box relative rounded-2xl border border-line bg-surface/90 px-4 py-3.5 ${i < count ? "is-shown" : ""}`}
     >
       <div className="flex items-baseline gap-3">
-        <span className="font-display text-2xl leading-none text-accent tabular">{i + 1}</span>
-        <h3 className="font-display text-[1.35rem] leading-tight">{a.title}</h3>
+        <span className="font-display text-2xl leading-none text-accent tabular" aria-hidden>{i + 1}</span>
+        <div>
+          <h3 className="font-display text-[1.3rem] leading-tight">{a.title}</h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">{a.detail}</p>
+          <p className="mt-2 text-xs text-fg/70">
+            {a.skill}
+            {a.proof && <> · <Link href={a.proof.href} className="text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">Proof: {a.proof.label}</Link></>}
+          </p>
+        </div>
       </div>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">{a.detail}</p>
-      {a.proof && <Link href={a.proof.href} className="mt-2 inline-block text-xs text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent">{a.proof.label}</Link>}
+    </div>
+  );
+
+  const outcomeCard = (
+    <div data-index={n} ref={(el) => { boxes.current[n] = el; }} className={`ability-box rounded-2xl border border-accent/60 bg-accent/10 px-4 py-4 text-center ${count > n ? "is-shown" : ""}`}>
+      <h3 className="font-display text-2xl leading-none">{outcome.title}</h3>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-fg/85">{outcome.detail}</p>
     </div>
   );
 
@@ -236,12 +250,13 @@ export function Abilities({ items }: { items: Ability[] }) {
         <ol className="relative mt-6 grid gap-4 border-l border-accent/40 pl-5">
           {items.map((a, i) => <li key={a.title} className="relative before:absolute before:-left-5 before:top-7 before:h-px before:w-5 before:bg-accent/40">{box(a, i)}</li>)}
         </ol>
+        <div className="mt-6">{outcomeCard}</div>
       </div>
     );
   }
 
   return (
-    <div ref={section} style={{ height: `calc(100vh + ${n * 32}vh)` }} className="relative">
+    <div ref={section} style={{ height: `calc(100vh + ${(n + 1) * 32}vh)` }} className="relative mx-[calc(50%-min(50vw,660px))] px-6">
       <div className="sticky top-14 flex h-[calc(100vh-3.5rem)] items-center">
         <div ref={stage} className="relative w-full">
           <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
@@ -253,11 +268,12 @@ export function Abilities({ items }: { items: Ability[] }) {
               </g>
             ))}
           </svg>
-          <div className="grid grid-cols-[1fr_minmax(220px,300px)_1fr] items-center gap-10">
-            <div className="grid gap-4" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{leftIdx.map((i) => box(items[i], i))}</div>
-            <div ref={fig} className="aspect-[3/5] w-full"><Avatar /></div>
-            <div className="grid gap-4" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{rightIdx.map((i) => box(items[i], i))}</div>
+          <div className="grid grid-cols-[1fr_minmax(180px,230px)_1fr] items-center gap-8">
+            <div className="grid gap-3" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{leftIdx.map((i) => box(items[i], i))}</div>
+            <div ref={fig} className="mx-auto aspect-[3/5] w-full max-h-[58vh] max-w-[calc(58vh*0.6)]"><Avatar /></div>
+            <div className="grid gap-3" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>{rightIdx.map((i) => box(items[i], i))}</div>
           </div>
+          <div className="mx-auto mt-6 max-w-xl">{outcomeCard}</div>
         </div>
       </div>
     </div>
