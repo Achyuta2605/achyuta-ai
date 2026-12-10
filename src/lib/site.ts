@@ -1,10 +1,11 @@
 export const site = {
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://achyuta-ai.vercel.app",
-  name: "Achyuta",
+  name: "Achyuta M",
   role: "AI Engineer",
-  headline: "I build production AI agents, and the guardrails that keep them safe.",
+  tagline: "Full-stack AI Engineer",
+  headline: "Full-stack AI engineer who takes a company from 'we want AI' to production AI agents that are reliable, safe and measured.",
   summary:
-    "AI developer at Cognizant building healthcare and life sciences AI use cases. I build agent systems end to end, from retrieval and tool use to evaluation, cost control and security, and I explain how they work in a weekly video series.",
+    "Full-stack AI engineer building production AI agents; at Cognizant I build them for healthcare and life sciences teams. I design AI systems end to end: RAG and knowledge architecture, model routing, guardrails, LLM evaluation, cost and latency, and monitoring in production.",
   location: "India",
   openTo: "AI engineer and forward deployed engineer roles (India, US, Europe, UAE, remote)",
   links: {
@@ -32,8 +33,9 @@ export const site = {
     },
   ],
   skills: [
-    "LLM agents", "RAG and retrieval", "MCP", "Claude Agent SDK", "LangGraph",
-    "Evals", "Prompt injection defense", "Python", "TypeScript", "Next.js", "SQL",
+    "AI system design", "Production AI agents", "Agentic AI", "RAG and knowledge architecture", "Model routing and LLM gateways",
+    "LLM evaluation", "AI guardrails", "AI security", "Prompt injection defense", "LLMOps", "Latency and inference optimization",
+    "Caching for LLMs", "MCP", "Claude Agent SDK", "LangGraph", "Python", "TypeScript", "Next.js", "SQL",
   ],
 } as const;
 

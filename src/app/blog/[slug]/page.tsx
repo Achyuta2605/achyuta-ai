@@ -40,7 +40,7 @@ export default async function PostPage({ params }: Props) {
         <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: meta.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }} />
       )}
       <Link href={`/blog/topic/${meta.topic}`} className="text-xs uppercase tracking-wider text-accent">{topics[meta.topic]?.name}</Link>
-      <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{meta.title}</h1>
+      <h1 className="mt-3 font-display text-4xl leading-[1.08] text-balance sm:text-5xl">{meta.title}</h1>
       <p className="mt-4 text-sm text-muted">{new Date(meta.date).toLocaleDateString("en-US", { dateStyle: "long" })} · {meta.minutes} min read</p>
       {video && (
         <video className="mx-auto mt-8 max-h-[70vh] w-auto rounded-xl border border-line bg-black" controls preload="none" playsInline poster={`${MEDIA_BASE}/${video.cover}`} src={`${MEDIA_BASE}/${video.file}`} />

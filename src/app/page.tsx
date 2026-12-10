@@ -1,72 +1,59 @@
-import Link from "next/link";
-import { ParticlePortrait } from "@/components/ParticlePortrait";
-import { PostCard, ProjectCard, VideoCard, SectionHeader } from "@/components/Cards";
-import { getPosts } from "@/lib/posts";
-import { projects } from "@/lib/projects";
-import { publishedVideos } from "@/lib/videos";
+import { Abilities } from "@/components/Abilities";
+import { ProjectCarousel, type Slide } from "@/components/ProjectCarousel";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { plain } from "@/components/Highlight";
+import { abilities, outcome } from "@/lib/abilities";
 import { site } from "@/lib/site";
+import { projects } from "@/lib/projects";
+
+// PLACEHOLDER: until Achyuta sends the final project list, show the built
+// projects plus one "next build" slide so the layout with 3 dots is visible.
+const upcoming: Slide = { slug: "next-build", name: "Next build", summary: "My next production AI system is in progress. It lands here when it ships.", tags: [] };
+
+export const metadata: Metadata = {
+  title: { absolute: `${site.name} | Full-stack AI Engineer: production AI agents, RAG, guardrails, LLM evals` },
+  description: "Achyuta M is a full-stack AI engineer who designs and ships production AI agents end to end: RAG, model routing, guardrails, LLM evaluation, latency, cost and monitoring.",
+  alternates: { canonical: "/" },
+};
 
 export default function Home() {
-  const posts = getPosts();
-  const featuredPosts = [...posts.filter((p) => p.featured), ...posts.filter((p) => !p.featured)].slice(0, 3);
-  const featuredProjects = projects.filter((p) => p.featured).slice(0, 3);
-  const latestVideos = [...publishedVideos].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 4);
+  const slides: Slide[] = [
+    ...projects.filter((p) => p.featured).map((p) => ({ slug: p.slug, name: p.name, summary: p.summary ?? p.tagline, tags: p.tags ?? [], href: `/projects/${p.slug}` })),
+    upcoming,
+  ];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6">
-      <section className="grid items-center gap-8 py-14 md:grid-cols-[1.1fr_1fr] md:py-24">
-        <div>
-          <p className="font-mono text-sm text-accent">{site.role} · Healthcare & life sciences AI</p>
-          <h1 className="mt-4 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">{site.headline}</h1>
-          <p className="mt-6 max-w-xl text-muted">{site.summary}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/projects" className="rounded-full bg-fg px-5 py-2.5 text-sm font-medium text-bg hover:bg-accent">See my work</Link>
-            <Link href="/resume" className="rounded-full border border-line px-5 py-2.5 text-sm hover:border-accent">Resume</Link>
-            {site.links.linkedin ? <a href={site.links.linkedin} className="rounded-full border border-line px-5 py-2.5 text-sm hover:border-accent">LinkedIn</a> : <a href={site.links.github} className="rounded-full border border-line px-5 py-2.5 text-sm hover:border-accent">GitHub</a>}
-          </div>
-          <dl className="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-line pt-6">
-            <div><dt className="text-xs text-muted">Projects</dt><dd className="text-2xl font-semibold">{projects.length}</dd></div>
-            <div><dt className="text-xs text-muted">Articles</dt><dd className="text-2xl font-semibold">{posts.length}</dd></div>
-            <div><dt className="text-xs text-muted">Videos</dt><dd className="text-2xl font-semibold">{publishedVideos.length}</dd></div>
-          </dl>
-        </div>
-        <ParticlePortrait className="aspect-square w-full max-w-[460px] justify-self-center" />
+    <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <JsonLd data={{
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        url: site.url,
+        name: `${site.name}, ${site.tagline}`,
+        mainEntity: {
+          "@type": "Person",
+          name: site.name,
+          jobTitle: site.tagline,
+          description: site.headline,
+          url: site.url,
+          sameAs: [site.links.linkedin, site.links.github].filter(Boolean),
+          knowsAbout: [...abilities.map((a) => a.skill), ...site.skills],
+          owns: projects.map((p) => ({ "@type": "SoftwareSourceCode", name: p.name, description: plain(p.summary ?? p.tagline), url: `${site.url}/projects/${p.slug}`, codeRepository: p.repo })),
+        },
+      }} />
+      <section className="enter pb-10 pt-12 text-center sm:pb-12 sm:pt-16">
+        <h1 className="font-display text-3xl leading-none text-fg/90 sm:text-4xl"><span className="sr-only">{site.name}, </span>{site.tagline}</h1>
+        <p className="mx-auto mt-4 max-w-4xl font-display text-5xl leading-[1.02] tracking-[-0.01em] text-balance sm:text-7xl lg:text-8xl">Work I am most proud of…</p>
       </section>
 
-      <section className="py-10">
-        <SectionHeader title="Selected projects" href="/projects" />
-        <div className="grid gap-5 md:grid-cols-2">{featuredProjects.map((p) => <ProjectCard key={p.slug} p={p} />)}</div>
+      <section id="work" aria-label="My best work" className="scroll-mt-20 pb-24">
+        <ProjectCarousel slides={slides} />
       </section>
 
-      <section className="py-10">
-        <SectionHeader title="Writing" href="/blog" />
-        <div className="grid gap-5 md:grid-cols-3">{featuredPosts.map((p) => <PostCard key={p.slug} p={p} />)}</div>
-      </section>
-
-      <section className="py-10">
-        <SectionHeader title="Latest videos" href="/videos" />
-        <div className="grid grid-cols-2 gap-5 md:grid-cols-4">{latestVideos.map((v) => <VideoCard key={v.slug} v={v} />)}</div>
-      </section>
-
-      <section className="grid gap-8 py-10 md:grid-cols-2">
-        <div>
-          <h2 className="mb-4 text-xl font-semibold">Experience</h2>
-          {site.experience.map((e) => (
-            <div key={e.company} className="border-l border-line pl-4">
-              <p className="font-medium">{e.title} · {e.company}</p>
-              <p className="text-sm text-muted">{e.start} – {e.end}</p>
-            </div>
-          ))}
-        </div>
-        <div>
-          <h2 className="mb-4 text-xl font-semibold">Education</h2>
-          {site.education.map((e) => (
-            <div key={e.school} className="border-l border-line pl-4">
-              <p className="font-medium">{e.degree}</p>
-              <p className="text-sm text-muted">{e.school}</p>
-            </div>
-          ))}
-        </div>
+      <section id="abilities" className="scroll-mt-20 border-t border-line pt-20 sm:pt-28">
+        <h2 className="text-center font-display text-5xl leading-none sm:text-6xl">My Abilities</h2>
+        <p className="mx-auto mt-5 max-w-xl text-center text-muted">How I take a company from &ldquo;we want AI&rdquo; to <span className="text-fg">AI agents running in production</span>.</p>
+        <Abilities items={abilities} outcome={outcome} />
       </section>
     </div>
   );

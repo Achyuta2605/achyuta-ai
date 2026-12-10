@@ -3,9 +3,13 @@ import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
 export const dynamic = "force-static";
 export function GET() {
-  const body = `# ${site.name}, ${site.role}
+  const body = `# ${site.name}, ${site.tagline}
 
-> ${site.summary}
+> ${site.headline}
+
+${site.summary}
+
+Skills: ${site.skills.join(", ")}.
 
 Open to: ${site.openTo}.
 

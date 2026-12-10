@@ -10,7 +10,7 @@ export default function About() {
       <div className="flex flex-col gap-8 sm:flex-row sm:items-center">
         <Image src="/images/headshot.jpg" alt={`${site.name}, ${site.role}`} width={160} height={160} className="rounded-2xl border border-line" priority />
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">About me</h1>
+          <h1 className="font-display text-5xl leading-none sm:text-6xl">About me</h1>
           <p className="mt-3 text-muted">{site.summary}</p>
         </div>
       </div>

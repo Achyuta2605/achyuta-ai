@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Placeholder tokens: final palette and type come from Achyuta's design reference. */
+/* Tokens. Display face: Instrument Serif; body: Geist. */
 @theme {
   --color-bg: #0a0a0b;
   --color-surface: #131316;
@@ -10,11 +10,26 @@
   --color-accent: #7c9cff;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-instrument), ui-serif, Georgia, serif;
 }
 
 html { background: var(--color-bg); color: var(--color-fg); }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-::selection { background: var(--color-accent); color: #000; }
+::selection { background: var(--color-accent); color: #05060a; }
+html { scrollbar-color: var(--color-line) var(--color-bg); caret-color: var(--color-accent); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 6px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* One authored moment: the hero settles in once, from an already-visible default. */
+@keyframes settle { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+.enter > * { animation: settle 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.enter > *:nth-child(2) { animation-delay: 90ms; }
+.enter > *:nth-child(3) { animation-delay: 180ms; }
+.enter > *:nth-child(4) { animation-delay: 270ms; }
+
+/* Underline that draws on hover. */
+.draw { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size 400ms cubic-bezier(0.16, 1, 0.3, 1); }
+.group:hover .draw, .draw:hover { background-size: 100% 1px; }
 
 .prose-article { line-height: 1.75; font-size: 1.0625rem; }
 .prose-article h2 { font-size: 1.5rem; font-weight: 600; margin: 2.5rem 0 0.75rem; letter-spacing: -0.01em; }
@@ -34,3 +49,106 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .prose-article pre code { background: none; padding: 0; }
 .prose-article h3 { font-size: 1.2rem; font-weight: 600; margin: 2rem 0 0.5rem; }
 .prose-article ol { list-style: decimal; padding-left: 1.25rem; }
+
+/* ---------- Project motion graphics ---------- */
+.mg text { font-size: 12px; }
+.mg-wire { fill: none; stroke: #33333b; stroke-width: 1.5; }
+.mg-node { fill: #16161b; stroke: #3a3a44; stroke-width: 1.2; }
+.mg-node-warn { fill: #2a1d0c; stroke: #f5a524; stroke-width: 1.4; }
+.mg-dot-accent { fill: var(--color-accent); }
+.mg-label { fill: var(--color-fg); font-size: 14px !important; font-weight: 500; }
+.mg-sub { fill: var(--color-muted); font-size: 11px !important; }
+.mg-chip { fill: #c9c9d1; font-size: 10px !important; }
+.mg-chip, .mg-chip-bad { paint-order: stroke; stroke: #0b0b0e; stroke-width: 5px; stroke-linejoin: round; }
+.mg-chip-bad { fill: #ff7b7b; font-size: 10px !important; }
+.mg-chip-warn { fill: #f5a524; font-size: 10px !important; }
+.mg-packet-ok { fill: #34d399; filter: drop-shadow(0 0 6px #34d39988); }
+.mg-packet-bad { fill: #ff5d5d; filter: drop-shadow(0 0 6px #ff5d5d99); }
+.mg-gate-body { fill: #11131c; stroke: var(--color-accent); stroke-width: 1.5; }
+.mg-shield { fill: none; stroke: var(--color-accent); stroke-width: 1.6; }
+.mg-badge-bad { fill: #3a1214; stroke: #ff5d5d; }
+.mg-badge-warn { fill: #2a1d0c; stroke: #f5a524; }
+.mg-badge-text { fill: var(--color-fg); font-size: 10.5px !important; }
+.mg-log text { fill: #7d7d88; font-size: 10.5px !important; white-space: pre; }
+.mg-log .mg-log-bad { fill: #ff7b7b; }
+.mg-match { stroke: #34d399; stroke-width: 1.2; stroke-dasharray: 3 4; opacity: .8; }
+.mg-warn-line { stroke: #f5a524; stroke-width: 1.2; }
+.mg-bar-bg { fill: #1c1c22; }
+.mg-bar { fill: var(--color-accent); transform-box: fill-box; transform-origin: left center; }
+.mg-ok-text { fill: #34d399; font-size: 14px !important; font-weight: 500; }
+.mg-dashed { fill: none; stroke: #33333b; stroke-dasharray: 6 6; }
+.mg-spin { fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-dasharray: 60 200; transform-box: fill-box; transform-origin: center; animation: mg-spin 2.4s linear infinite; }
+@keyframes mg-spin { to { transform: rotate(360deg); } }
+
+/* AgentOverwatch loop: 9s */
+.ow-p1, .ow-p2, .ow-p3, .ow-blocked, .ow-l1, .ow-l2, .ow-l3, .mg-gate-body { animation-duration: 9s; animation-iteration-count: infinite; animation-fill-mode: both; animation-timing-function: cubic-bezier(.45,0,.25,1); }
+.ow-p1 { animation-name: ow-p1; } .ow-p2 { animation-name: ow-p2; } .ow-p3 { animation-name: ow-p3; }
+.ow-blocked { animation-name: ow-blocked; } .mg-gate-body { animation-name: ow-gate; }
+.ow-l1 { animation-name: ow-l1; } .ow-l2 { animation-name: ow-l2; } .ow-l3 { animation-name: ow-l3; }
+@keyframes ow-p1 { 0% { transform: translate(140px,160px); opacity: 0 } 4% { transform: translate(140px,160px); opacity: 1 } 16%,20% { transform: translate(280px,160px); opacity: 1 } 30% { transform: translate(430px,80px); opacity: 1 } 34%,100% { transform: translate(430px,80px); opacity: 0 } }
+@keyframes ow-p2 { 0%,32% { transform: translate(140px,160px); opacity: 0 } 36% { transform: translate(140px,160px); opacity: 1 } 48%,52% { transform: translate(280px,160px); opacity: 1 } 62% { transform: translate(430px,160px); opacity: 1 } 66%,100% { transform: translate(430px,160px); opacity: 0 } }
+@keyframes ow-p3 { 0%,62% { transform: translate(140px,160px); opacity: 0 } 66% { transform: translate(140px,160px); opacity: 1 } 76% { transform: translate(244px,160px); opacity: 1 } 78% { transform: translate(236px,160px) } 80% { transform: translate(244px,160px) } 82% { transform: translate(238px,160px) } 93% { transform: translate(238px,160px); opacity: 1 } 97%,100% { transform: translate(238px,160px); opacity: 0 } }
+@keyframes ow-blocked { 0%,77% { opacity: 0; transform: translateY(6px) } 80%,93% { opacity: 1; transform: none } 97%,100% { opacity: 0 } }
+@keyframes ow-gate { 0%,15% { stroke: var(--color-accent) } 18% { stroke: #34d399 } 22%,47% { stroke: var(--color-accent) } 50% { stroke: #34d399 } 54%,75% { stroke: var(--color-accent) } 78%,92% { stroke: #ff5d5d; fill: #1d0f12 } 96%,100% { stroke: var(--color-accent) } }
+@keyframes ow-l1 { 0%,28% { opacity: 0 } 31%,95% { opacity: 1 } 99%,100% { opacity: 0 } }
+@keyframes ow-l2 { 0%,60% { opacity: 0 } 63%,95% { opacity: 1 } 99%,100% { opacity: 0 } }
+@keyframes ow-l3 { 0%,78% { opacity: 0 } 81%,95% { opacity: 1 } 99%,100% { opacity: 0 } }
+
+/* TraceWarp loop: 10s */
+.tw-rec, .tw-rep, .mg-match, .tw-flag, .tw-cost, .tw-cost-label, .tw-answer { animation-duration: 10s; animation-iteration-count: infinite; animation-fill-mode: both; animation-timing-function: cubic-bezier(.2,.7,.2,1); }
+.tw-rec { animation-name: tw-rec; animation-duration: 10s; }
+@keyframes tw-rec { 0% { opacity: 0 } 4%,95% { opacity: 1 } 100% { opacity: 0 } }
+.tw-flag { animation-name: tw-flag; } .tw-cost { animation-name: tw-cost; } .tw-cost-label { animation-name: tw-cost-label; } .tw-answer { animation-name: tw-answer; }
+@keyframes tw-flag { 0%,35% { opacity: 0; transform: translateY(-6px) } 39%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-cost { 0%,58% { transform: scaleX(1) } 70%,95% { transform: scaleX(.05) } 100% { transform: scaleX(1) } }
+@keyframes tw-cost-label { 0%,66% { opacity: 0 } 70%,95% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes tw-answer { 0%,72% { opacity: 0 } 76%,95% { opacity: 1 } 100% { opacity: 0 } }
+.tw-r0 { animation-name: tw-r0; } .tw-m0 { animation-name: tw-m0; }
+@keyframes tw-r0 { 0%,16% { opacity: 0; transform: translateY(8px) } 19%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m0 { 0%,17% { opacity: 0 } 20%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-r1 { animation-name: tw-r1; } .tw-m1 { animation-name: tw-m1; }
+@keyframes tw-r1 { 0%,22% { opacity: 0; transform: translateY(8px) } 25%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m1 { 0%,23% { opacity: 0 } 26%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-r2 { animation-name: tw-r2; } .tw-m2 { animation-name: tw-m2; }
+@keyframes tw-r2 { 0%,28% { opacity: 0; transform: translateY(8px) } 31%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m2 { 0%,29% { opacity: 0 } 32%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-r3 { animation-name: tw-r3; } .tw-m3 { animation-name: tw-m3; }
+@keyframes tw-r3 { 0%,34% { opacity: 0; transform: translateY(8px) } 37%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m3 { 0%,35% { opacity: 0 } 38%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-r4 { animation-name: tw-r4; } .tw-m4 { animation-name: tw-m4; }
+@keyframes tw-r4 { 0%,40% { opacity: 0; transform: translateY(8px) } 43%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m4 { 0%,41% { opacity: 0 } 44%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-r5 { animation-name: tw-r5; } .tw-m5 { animation-name: tw-m5; }
+@keyframes tw-r5 { 0%,46% { opacity: 0; transform: translateY(8px) } 49%,95% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes tw-m5 { 0%,47% { opacity: 0 } 50%,95% { opacity: .8 } 100% { opacity: 0 } }
+.tw-rep { transform-box: fill-box; }
+/* Pause slides that are off screen. */
+.mg-paused .mg *, .mg-paused .mg { animation-play-state: paused !important; }
+
+/* ---------- Abilities ---------- */
+.ability-box { opacity: 0; transform: translateY(10px) scale(.98); transition: opacity 600ms cubic-bezier(.16,1,.3,1), transform 600ms cubic-bezier(.16,1,.3,1), border-color 300ms; }
+.ability-box.is-shown { opacity: 1; transform: none; transition-delay: 350ms; }
+.ability-line path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 600ms cubic-bezier(.65,0,.35,1); }
+.ability-line circle { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.2); transition: opacity 250ms, transform 300ms; }
+.ability-line.is-shown path { stroke-dashoffset: 0; transition-delay: 120ms; }
+.ability-line.is-shown circle { opacity: 1; transform: none; }
+.ability-line.is-shown .ability-ping { animation: ability-ping 2.6s cubic-bezier(0,0,.2,1) 600ms infinite; }
+@keyframes ability-ping { 0% { transform: scale(1); opacity: .8 } 80%,100% { transform: scale(3.2); opacity: 0 } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ability-box, .ability-line circle { opacity: 1 !important; transform: none !important; }
+  .ability-line path { stroke-dashoffset: 0 !important; }
+  .ow-p1, .ow-p2, .ow-p3 { opacity: 0 !important; }
+}
+
+/* Carousel track: swipeable, no visible scrollbar. */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Full-bleed carousel: slide is centred, neighbours peek to the screen edge. */
+.carousel-track { --slide: min(800px, 86vw); padding-inline: calc((100vw - var(--slide)) / 2); scroll-padding-inline: calc((100vw - var(--slide)) / 2); }
+.carousel-slide { width: var(--slide); }
+body { overflow-x: clip; }
+
+/* Key terms recruiters scan for: AI system design skills and project tags. */
+.skill-chip { display: inline-block; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; color: #b9c8ff; background: color-mix(in oklab, var(--color-accent) 16%, transparent); border: 1px solid color-mix(in oklab, var(--color-accent) 45%, transparent); }
