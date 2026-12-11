@@ -1,0 +1,126 @@
+---
+title: "AI system design: a framework from requirements to architecture"
+description: "A practical AI system design framework: start from requirements, pick prompting, RAG, agents or fine-tuning, trade quality, latency and cost, baseline first."
+date: "2026-12-11"
+topic: "ai-system-design"
+featured: false
+keywords: ["AI system design framework", "LLM system design", "RAG vs fine-tuning vs prompting", "when to use AI agents", "quality latency cost tradeoff LLM", "LLM baseline evaluation", "AI system design interview", "forward deployed engineer", "LLM architecture decisions", "GenAI requirements and constraints"]
+tldr: "Design an AI system from the requirements backwards, not from the model forwards. Write down the task, the cost of an error, the latency budget and the cost per request, build a simple baseline with an eval set, and only then add the cheapest lever that fixes the measured gap: better prompts, more context (in the prompt or via RAG), a fixed workflow, fine-tuning, and agents last. Every step up buys quality with latency and cost, so each one has to earn its place on the same eval."
+faq:
+  - q: "Should I use RAG or fine-tuning?"
+    a: "They fix different problems. RAG (retrieval-augmented generation) gives the model knowledge it lacks at request time; fine-tuning changes how it behaves, such as output format, tone or a narrow classification. For injecting facts, Ovadia et al. found RAG consistently beat unsupervised fine-tuning, for both known and new knowledge. Use fine-tuning for consistent behavior, or to make a smaller, cheaper model match a larger one on one task."
+  - q: "When should I build an AI agent instead of a workflow?"
+    a: "When the steps cannot be known in advance and the model has to decide them. Anthropic recommends the simplest solution that works and notes agentic systems trade latency and cost for task performance. If you can draw the steps as a fixed flowchart, build a workflow with code-controlled steps and keep the model inside each step."
+  - q: "What is a baseline in AI system design?"
+    a: "The simplest system that does the task end to end, measured on a fixed eval set: often a single prompt to a strong model, sometimes a rule or a search box with no LLM at all. Google's first rule of ML is not to be afraid to launch without machine learning. The baseline tells you how big the gap is and whether a more complex design actually closes it."
+  - q: "How do I decide how accurate an LLM system needs to be?"
+    a: "Price the outcomes. Estimate the value of a correct answer, the cost of each kind of error, and the cost of a human fallback, then solve for the accuracy where the system breaks even. OpenAI's accuracy guide works through a support example and lands at 81.5% break-even, because cheap, early escalations are not the same as expensive wrong answers."
+  - q: "When can I skip RAG and put everything in the prompt?"
+    a: "When the knowledge is small and changes slowly. Anthropic says a knowledge base under about 200,000 tokens, roughly 500 pages, can go directly into the prompt, and prompt caching makes the repeated prefix cheap. Above that size, or when data changes often or has per-user permissions, retrieve it at request time."
+---
+
+Most AI projects I see go wrong on day one, not in production. Someone picks the architecture first ("we need an agent", "we should fine-tune") and then looks for a problem that fits it. The systems that work are designed the other way around: from the requirements and constraints, to a measured baseline, to the smallest change that closes the measured gap.
+
+This post is the framework I use for that, written from the seat of a forward deployed engineer: someone who sits with a client team, has a few weeks, and has to ship something that survives real traffic. It is the first post in a series on AI system design; later posts go deeper on context architecture, routing, latency, caching, reliability and monitoring.
+
+## What does an AI system design framework actually decide?
+
+It decides four things, in this order:
+
+1. **What "good" means**, in numbers: the task, the acceptable error rate, the latency budget and the cost ceiling.
+2. **What the simplest working system is**, and how well it scores against those numbers.
+3. **Which lever closes the gap**: prompting, more context, retrieval, a workflow, fine-tuning, or an agent.
+4. **Which trade-off you are accepting**, because every lever moves quality, latency and cost at the same time.
+
+<Figure
+  src="/blog/ai-system-design-framework/framework-loop.svg"
+  alt="Flow diagram of the AI system design framework. Step 1, requirements and constraints: task, cost of an error, latency budget, cost per request, data and compliance. Step 2, baseline and eval set: simplest end-to-end system scored on 50 to 200 labelled cases. Step 3, diagnose the gap: missing knowledge, wrong behavior, or too slow or expensive. Step 4, apply the cheapest lever that fixes that gap. Step 5, re-measure quality, p95 latency and cost per request on the same eval set. If targets are met, ship and monitor; if not, loop back to diagnose."
+  caption="The loop. The eval set from step 2 is the only thing that lets you compare one design against another."
+/>
+
+The order matters. Choosing between RAG and fine-tuning is meaningless until you know whether the model is failing because it lacks knowledge or because it behaves inconsistently, and you only know that after a baseline has failed in front of you.
+
+## How do you turn a vague AI request into requirements?
+
+Clients rarely arrive with requirements. They arrive with "we want an AI assistant for our support team". The first job is to convert that into a short table you can test against. These are the questions I ask, and why each one changes the design:
+
+| Requirement | Question to ask | Why it changes the design |
+|---|---|---|
+| Task shape | What goes in, what comes out, who reads it? | Classification, extraction, drafting and multi-step actions need different architectures. |
+| Cost of an error | What happens when the answer is wrong, and who catches it? | Decides whether a human reviews output, and how much accuracy you must buy. |
+| Latency budget | Is a person waiting? Interactive (seconds) or batch (minutes, hours)? | Rules out long reasoning chains and sequential agent steps for interactive paths. |
+| Cost per request | Expected volume, and what each request is worth to the business | Decides model size, caching and whether a cascade of models is worth building. |
+| Knowledge | Where does the answer come from, how big is it, how often does it change, who may see it? | Decides prompt-stuffing vs retrieval, freshness jobs and access control. |
+| Constraints | Data residency, PHI or PII, audit trail, which vendors are approved | Can rule out entire providers or force a self-hosted model. |
+
+The row people skip is the cost of an error, and it is the one that sets the accuracy target. OpenAI's accuracy guide frames this well. It contrasts an error a human quietly fixes with one that costs real money, such as refunding a customer $1,000 instead of $100, and works through a customer-service example where a successful AI resolution is worth +20 and a failure that causes churn costs -1,000. Once escalations to humans are priced in, the break-even accuracy comes out at 81.5%, and the guide notes that "an accuracy of even 85% could be ok" if most errors are early escalations rather than wrong answers ([OpenAI, Optimizing LLM accuracy](https://developers.openai.com/api/docs/guides/optimizing-llm-accuracy)).
+
+That number is worth more than any model benchmark, because it tells you when to stop. The same guide warns that "tuning for accuracy can be a never-ending battle with LLMs". Without a target, teams keep adding complexity long after the system is good enough to ship.
+
+<Callout title="Definition: eval set">
+A fixed collection of real inputs with known good outputs, or a rubric for judging outputs, that you run every candidate design against. It starts small (50 to 200 cases pulled from real data) and grows every time production shows you a new failure.
+</Callout>
+
+## Why build a baseline before anything sophisticated?
+
+Because the baseline is the measuring stick for every later decision, and because it is often surprisingly close to good enough.
+
+Google's *Rules of Machine Learning* starts with "Don't be afraid to launch a product without machine learning", and its fourth rule is "Keep the first model simple and get the infrastructure right" ([Google, Rules of ML](https://developers.google.com/machine-learning/guides/rules-of-ml/)). Both still apply to LLM systems. Some tasks are solved by a regular expression, a SQL query or a keyword search, and you should know that before you pay for tokens. OpenAI's latency guide lists the same idea as one of its seven principles: "Don't default to an LLM" ([OpenAI, Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)).
+
+For an LLM baseline I use: the strongest model available to the client, one well-written prompt, any small static reference material pasted in, structured output, and no retrieval, tools or chains. OpenAI's guidance agrees on the starting point: "Prompt engineering is typically the best place to start", and before moving on you want "a good prompt with an evaluation set of questions and ground truth answers" ([OpenAI, Optimizing LLM accuracy](https://developers.openai.com/api/docs/guides/optimizing-llm-accuracy)).
+
+Expect the baseline to get most of the way quickly and the last stretch to be slow. LinkedIn's team, writing about their generative AI assistant, said they "achieved 80% of the basic experience we were aiming to provide within the first month" and then "spent an additional four months attempting to surpass 95%" ([LinkedIn Engineering, Musings on building a generative AI product](https://www.linkedin.com/blog/engineering/generative-ai/musings-on-building-a-generative-ai-product)). That shape is normal. It is also why you want the eval set in place in week one: the last 15 points are where design choices actually get compared.
+
+## Should you use prompting, RAG, agents or fine-tuning?
+
+Treat them as levers for different failure types, not as a ladder of maturity. OpenAI's guide describes two axes: **context optimization**, needed when "the model lacks contextual knowledge", and **LLM optimization**, needed when "the model is producing inconsistent results" ([OpenAI](https://developers.openai.com/api/docs/guides/optimizing-llm-accuracy)). A third axis, how many steps the system takes and who decides them, is where workflows and agents sit.
+
+<Figure
+  src="/blog/ai-system-design-framework/lever-map.svg"
+  alt="Matrix mapping failure types to design levers. Columns: the failure seen in eval. Missing or stale knowledge maps to put reference material in the prompt if under about 200k tokens, otherwise RAG with retrieval at request time. Inconsistent format, tone or narrow behavior maps to better prompt and few-shot examples, then fine-tuning. Task needs several steps known in advance maps to a workflow such as prompt chaining or routing with code-controlled steps. Steps cannot be known in advance maps to an agent loop with tools. Too slow or expensive at target quality maps to a smaller model, routing or cascades, caching, or fine-tuning a small model. A bar of one to five blocks shows relative added latency and cost: one for smaller models and routing, two for context and prompting, three for workflows, five for agents."
+  caption="Pick the lever by the failure you observed in the eval set, not by what is fashionable. Levers lower in the table cost more to run and to maintain."
+/>
+
+**Missing knowledge → context first, retrieval second.** If the model does not know your refund policy, give it the policy. Anthropic's guidance is blunt: if a knowledge base is "smaller than 200,000 tokens (about 500 pages of material), you can just include the entire knowledge base in the prompt", and prompt caching makes that cheap on repeated calls ([Anthropic, Contextual retrieval](https://www.anthropic.com/engineering/contextual-retrieval)). I covered the economics of that cached prefix in [prompt caching for AI agents](/blog/prompt-caching-for-agents). Move to RAG when the corpus is larger, changes often, or has per-user permissions, and then expect retrieval quality to become your main problem: the same Anthropic post shows contextual embeddings plus BM25 cutting failed retrievals by 49%, and by 67% with reranking. Retrieval internals have their own traps, such as [filtered vector search silently dropping results](/blog/filtered-vector-search).
+
+**Wrong behavior → prompt first, fine-tune second.** Fine-tuning is good at behavior, not facts. OpenAI lists supervised fine-tuning as best for classification, "generating content in a specific format" and "correcting instruction-following failures" ([OpenAI, Model optimization](https://developers.openai.com/api/docs/guides/model-optimization)). For teaching facts, the evidence points the other way: Ovadia et al. compared the two and found RAG "consistently outperforms" unsupervised fine-tuning for both previously seen and entirely new knowledge, and that LLMs "struggle to learn new factual information through unsupervised fine-tuning" ([Ovadia et al., EMNLP 2024](https://arxiv.org/abs/2312.05934)). Fine-tuning a model on your documentation so it "knows" your product is usually the wrong lever.
+
+**Multiple steps → workflow before agent.** Anthropic draws the useful line here. **Workflows** are systems where LLMs and tools follow predefined code paths; **agents** are systems where the model dynamically directs its own process and tool use. Their advice: find "the simplest solution possible, and only increasing complexity when needed. This might mean not building agentic systems at all," because "agentic systems often trade latency and cost for better task performance" ([Anthropic, Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)). If you can draw the steps as a flowchart, write the flowchart in code. Reach for an agent when the steps genuinely depend on what the model finds along the way, as in open-ended research or coding tasks.
+
+**Right quality, wrong price → shrink or route.** Once quality is met, you often fine-tune or route to make it cheaper. OpenAI notes fine-tuning lets you "train a smaller, cheaper, faster model to excel at a particular task where a larger model is not cost-effective" ([OpenAI](https://developers.openai.com/api/docs/guides/model-optimization)). Routing does the same per request: LMSYS's RouteLLM routers sent easy queries to a weaker model and reported cost reductions of up to 85% while keeping 95% of GPT-4's quality on MT Bench ([RouteLLM README](https://github.com/lm-sys/RouteLLM)). Routing gets its own post later in this series.
+
+## How do quality, latency and cost trade off?
+
+Every lever above moves all three, and they rarely move in the same direction. A useful habit is to write each design option as a row with three numbers measured on the same eval set: quality score, p95 latency and cost per request. Then the client chooses with the trade-off in front of them.
+
+The trade-offs that surprise teams most:
+
+- **Hidden tokens cost latency.** LinkedIn found chain-of-thought improved quality and reduced hallucinations, but those reasoning tokens are tokens "the member never sees, hence increasing their perceived latency". Their arithmetic: "for a 200-token reasoning step, even a 10ms TBT increase means an extra 2s of latency" ([LinkedIn Engineering](https://www.linkedin.com/blog/engineering/generative-ai/musings-on-building-a-generative-ai-product)). TBT, time between tokens, is the per-token generation speed.
+- **Sequential steps add up.** An agent that makes ten model calls in sequence pays ten times the per-call latency. A workflow that runs independent calls in parallel does not. OpenAI's latency guide lists "make fewer requests" and "parallelize" among its seven principles for exactly this reason ([OpenAI](https://developers.openai.com/api/docs/guides/latency-optimization)).
+- **Retrieval adds a hop, long context adds prefill.** RAG costs an embedding call, a vector search and often a reranker before the model starts. Prompt-stuffing skips that hop but pays for a long prompt; OpenAI notes "a long prompt can delay the first token, especially when much of the input is new", which is why caching the stable part matters.
+- **Reliability is a cost too.** A flexible agent fails in more ways than a fixed workflow, and every failure path needs a fallback and a test. I wrote about measuring that in [pass@k vs pass^k](/blog/pass-k-agent-reliability): a system that succeeds 90% of the time on one try can be far less reliable across repeated runs.
+
+A worked example makes this concrete. Suppose a client handles 50,000 support tickets a month and wants AI-drafted replies that agents approve. The requirements say: agents are waiting, so p95 under 4 seconds; drafts are reviewed, so 85% "send with minor edits" is the target; the budget is a few cents per ticket. A single prompt to a frontier model with the 120-page policy handbook in a cached prefix is the baseline. If evals show failures on account-specific questions, add a tool call to the order system, as a fixed step rather than an agent. If they show tone problems, fix the prompt and add examples before considering fine-tuning. An agent with free tool access never makes the list, because nothing in the requirements needs it and the 4-second budget would not survive it.
+
+## How does this framework change for regulated or agentic systems?
+
+Two adjustments matter in the client work I care about.
+
+**Regulated data moves constraints to the top.** In healthcare and life sciences, where protected health information is involved, the constraint row decides the architecture before quality does: which vendors have a signed agreement, which endpoints are covered, whether data must be de-identified first. I walked through that pipeline in [de-identifying clinical notes for LLMs](/blog/deidentifying-clinical-notes-for-llms). Design inside the boundary those constraints draw, then optimize.
+
+**Agents move security into the design.** The moment a model can call tools, prompt injection stops being a content problem and becomes an access-control problem. The design-time defenses, such as separating the model that reads untrusted text from the one that can act, are in [prompt injection design patterns](/blog/prompt-injection-design-patterns), and the tool-supply-chain risk is in [MCP tool poisoning](/blog/mcp-tool-poisoning). This is also why I built [AgentOverwatch](/projects/agentoverwatch): a gateway between agents and their tools, where you can enforce policy and see every call, is part of the architecture, not something added after launch.
+
+## What I would do
+
+On a new client engagement, this is the sequence I would follow:
+
+1. **Write the one-page requirements table first**, with the client, in their numbers: error cost, latency budget, cost per request, data constraints. Get it agreed before any code.
+2. **Collect 50 to 200 real cases in week one** and label them with the people who do the job today. This eval set is the most valuable artifact of the project.
+3. **Ship a baseline in days, not weeks**: one strong model, one prompt, static context in a cached prefix, structured output. Score it.
+4. **Classify every failure** as missing knowledge, wrong behavior, wrong step order, or too slow or expensive, and fix the biggest bucket with its cheapest lever.
+5. **Record rejected designs** with their eval scores. "We tried an agent; it scored 2 points higher and was 6x slower" is the sentence that stops the next re-architecture debate.
+6. **Stop at the target.** When the eval clears the agreed number at an acceptable latency and cost, ship it, monitor it, and turn production failures into new eval cases.
+
+Most systems I would expect to end at step 3 or 4: a well-prompted model with the right context and a couple of deterministic tool calls. That is not a lack of ambition. It is the design that is cheapest to run, easiest to debug, and fastest to improve when the requirements change.
+
+The next post in this series goes one level deeper into the second decision: where a system's knowledge should come from, and how to design the context pipeline that delivers it.

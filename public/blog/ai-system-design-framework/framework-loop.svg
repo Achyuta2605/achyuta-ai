@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" font-family="Inter, Segoe UI, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1200" height="720" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">The AI system design loop</text>
+<text x="40" y="78" font-size="15" fill="#475569">Requirements set the targets; the eval set is the ruler; each lever must close a measured gap.</text>
+
+<!-- step boxes -->
+<g font-size="14" fill="#334155">
+<rect x="40" y="120" width="340" height="210" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
+<text x="60" y="152" font-size="18" font-weight="700" fill="#3730a3">1. Requirements &amp; constraints</text>
+<text x="60" y="182">• Task: input → output, who reads it</text>
+<text x="60" y="206">• Cost of an error, who catches it</text>
+<text x="60" y="230">• Latency budget (p95), e.g. under 4 s</text>
+<text x="60" y="254">• Cost per request, monthly volume</text>
+<text x="60" y="278">• Knowledge size, freshness, access</text>
+<text x="60" y="302">• Compliance: PHI/PII, vendors, audit</text>
+
+<rect x="430" y="120" width="340" height="210" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+<text x="450" y="152" font-size="18" font-weight="700" fill="#166534">2. Baseline + eval set</text>
+<text x="450" y="182">• 50–200 real, labelled cases</text>
+<text x="450" y="206">• Simplest end-to-end system:</text>
+<text x="470" y="230">rule / search, or one strong model,</text>
+<text x="470" y="254">one prompt, static context,</text>
+<text x="470" y="278">structured output, no tools</text>
+<text x="450" y="302">• Score: quality, p95 latency, $/request</text>
+
+<rect x="820" y="120" width="340" height="210" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="840" y="152" font-size="18" font-weight="700" fill="#9a3412">3. Diagnose the gap</text>
+<text x="840" y="182">Label every failed case:</text>
+<text x="840" y="210">• missing or stale knowledge</text>
+<text x="840" y="236">• wrong behavior (format, tone, rules)</text>
+<text x="840" y="262">• wrong step order / multi-step task</text>
+<text x="840" y="288">• right answer, too slow or expensive</text>
+
+<rect x="820" y="420" width="340" height="190" rx="10" fill="#fdf4ff" stroke="#a21caf" stroke-width="1.5"/>
+<text x="840" y="452" font-size="18" font-weight="700" fill="#86198f">4. Apply the cheapest lever</text>
+<text x="840" y="482">for the biggest failure bucket:</text>
+<text x="840" y="510">prompt → context → RAG</text>
+<text x="840" y="536">→ workflow → fine-tune → agent</text>
+<text x="840" y="566" fill="#64748b">one change at a time, so the eval</text>
+<text x="840" y="588" fill="#64748b">shows what it bought</text>
+
+<rect x="430" y="420" width="340" height="190" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="1.5"/>
+<text x="450" y="452" font-size="18" font-weight="700" fill="#0f172a">5. Re-measure on the same eval</text>
+<text x="450" y="482">quality vs target   (e.g. ≥ 85%)</text>
+<text x="450" y="508">p95 latency vs budget</text>
+<text x="450" y="534">cost per request vs ceiling</text>
+<text x="450" y="566" fill="#64748b">log the rejected designs</text>
+<text x="450" y="588" fill="#64748b">with their scores</text>
+
+<rect x="40" y="420" width="340" height="190" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="60" y="452" font-size="18" font-weight="700" fill="#155e75">6. Ship and monitor</text>
+<text x="60" y="482">targets met → stop adding complexity</text>
+<text x="60" y="510">production failures become</text>
+<text x="60" y="536">new eval cases</text>
+<text x="60" y="566" fill="#64748b">requirements change → back to step 1</text>
+</g>
+
+<!-- arrows -->
+<g stroke="#475569" stroke-width="2" fill="none" marker-end="url(#a)">
+<line x1="382" y1="225" x2="426" y2="225"/>
+<line x1="772" y1="225" x2="816" y2="225"/>
+<line x1="990" y1="332" x2="990" y2="416"/>
+<line x1="818" y1="515" x2="774" y2="515"/>
+<path d="M600,418 C600,380 700,370 820,312"/>
+<line x1="428" y1="515" x2="384" y2="515"/>
+</g>
+<text x="642" y="376" font-size="13.5" fill="#b91c1c" font-weight="600">targets missed</text>
+<text x="388" y="503" font-size="13.5" fill="#15803d" font-weight="600">met</text>
+<path d="M210,612 C210,690 600,700 600,616" stroke="#94a3b8" stroke-width="1.5" fill="none" stroke-dasharray="5 5" marker-end="url(#a)"/>
+<text x="300" y="690" font-size="13.5" fill="#64748b">new failures from production grow the eval set</text>
+</svg>

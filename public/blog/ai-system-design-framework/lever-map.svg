@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="720" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Match the lever to the failure you measured</text>
+<text x="40" y="78" font-size="15" fill="#475569">Context fixes what the model knows; prompts and fine-tuning fix how it behaves; workflows and agents fix how many steps it takes.</text>
+<text x="40" y="118" font-size="15" font-weight="700" fill="#0f172a">Failure seen in eval</text>
+<text x="390" y="118" font-size="15" font-weight="700" fill="#0f172a">Try first</text>
+<text x="690" y="118" font-size="15" font-weight="700" fill="#0f172a">Then, if still failing</text>
+<text x="990" y="118" font-size="15" font-weight="700" fill="#0f172a">Added latency + cost</text>
+<line x1="40" y1="130" x2="1160" y2="130" stroke="#cbd5e1"/>
+<rect x="40" y="145" width="1120" height="100" rx="8" fill="#eef2ff" stroke="#6366f1" stroke-width="1.2"/>
+<text x="58" y="187" font-size="17" font-weight="700" fill="#0f172a">Missing or stale knowledge</text><text x="58" y="213" font-size="13.5" fill="#475569">model does not know the policy, data or facts</text>
+<rect x="385" y="165" width="280" height="60" rx="6" fill="#ffffff" stroke="#6366f1"/><text x="400" y="190" font-size="15" font-weight="600" fill="#0f172a">Reference material in the prompt</text><text x="400" y="212" font-size="12.5" fill="#475569">if under ~200k tokens, cached prefix</text>
+<text x="671" y="200" font-size="18" fill="#475569">→</text>
+<rect x="690" y="165" width="280" height="60" rx="6" fill="#ffffff" stroke="#6366f1" stroke-dasharray="5 4"/><text x="705" y="190" font-size="15" font-weight="600" fill="#0f172a">RAG: retrieve at request time</text><text x="705" y="212" font-size="12.5" fill="#475569">large, fast-changing or per-user data</text>
+<rect x="990" y="183" width="24" height="24" rx="4" fill="#6366f1"/>
+<rect x="1020" y="183" width="24" height="24" rx="4" fill="#6366f1"/>
+<rect x="1050" y="183" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1080" y="183" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1110" y="183" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="40" y="257" width="1120" height="100" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.2"/>
+<text x="58" y="299" font-size="17" font-weight="700" fill="#0f172a">Inconsistent behavior</text><text x="58" y="325" font-size="13.5" fill="#475569">format, tone, narrow classification</text>
+<rect x="385" y="277" width="280" height="60" rx="6" fill="#ffffff" stroke="#16a34a"/><text x="400" y="302" font-size="15" font-weight="600" fill="#0f172a">Better prompt + few-shot examples</text><text x="400" y="324" font-size="12.5" fill="#475569">structured output, clear rules</text>
+<text x="671" y="312" font-size="18" fill="#475569">→</text>
+<rect x="690" y="277" width="280" height="60" rx="6" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 4"/><text x="705" y="302" font-size="15" font-weight="600" fill="#0f172a">Fine-tune (SFT / DPO)</text><text x="705" y="324" font-size="12.5" fill="#475569">behavior, not facts</text>
+<rect x="990" y="295" width="24" height="24" rx="4" fill="#16a34a"/>
+<rect x="1020" y="295" width="24" height="24" rx="4" fill="#16a34a"/>
+<rect x="1050" y="295" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1080" y="295" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1110" y="295" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="40" y="369" width="1120" height="100" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.2"/>
+<text x="58" y="411" font-size="17" font-weight="700" fill="#0f172a">Several steps, known in advance</text><text x="58" y="437" font-size="13.5" fill="#475569">extract → check → draft, routing</text>
+<rect x="385" y="389" width="280" height="60" rx="6" fill="#ffffff" stroke="#ea580c"/><text x="400" y="414" font-size="15" font-weight="600" fill="#0f172a">Workflow: code-controlled steps</text><text x="400" y="436" font-size="12.5" fill="#475569">prompt chaining, routing, parallel calls</text>
+<text x="671" y="424" font-size="18" fill="#475569">→</text>
+<rect x="690" y="389" width="280" height="60" rx="6" fill="#ffffff" stroke="#ea580c" stroke-dasharray="5 4"/><text x="705" y="414" font-size="15" font-weight="600" fill="#0f172a">Add deterministic tool calls</text><text x="705" y="436" font-size="12.5" fill="#475569">as fixed steps, not free choice</text>
+<rect x="990" y="407" width="24" height="24" rx="4" fill="#ea580c"/>
+<rect x="1020" y="407" width="24" height="24" rx="4" fill="#ea580c"/>
+<rect x="1050" y="407" width="24" height="24" rx="4" fill="#ea580c"/>
+<rect x="1080" y="407" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1110" y="407" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="40" y="481" width="1120" height="100" rx="8" fill="#fdf4ff" stroke="#a21caf" stroke-width="1.2"/>
+<text x="58" y="523" font-size="17" font-weight="700" fill="#0f172a">Steps unknown in advance</text><text x="58" y="549" font-size="13.5" fill="#475569">open-ended research, coding</text>
+<rect x="385" y="501" width="280" height="60" rx="6" fill="#ffffff" stroke="#a21caf"/><text x="400" y="526" font-size="15" font-weight="600" fill="#0f172a">Agent loop with tools</text><text x="400" y="548" font-size="12.5" fill="#475569">model decides next step</text>
+<text x="671" y="536" font-size="18" fill="#475569">→</text>
+<rect x="690" y="501" width="280" height="60" rx="6" fill="#ffffff" stroke="#a21caf" stroke-dasharray="5 4"/><text x="705" y="526" font-size="15" font-weight="600" fill="#0f172a">Guardrails + gateway</text><text x="705" y="548" font-size="12.5" fill="#475569">policy, limits, audit on every call</text>
+<rect x="990" y="519" width="24" height="24" rx="4" fill="#a21caf"/>
+<rect x="1020" y="519" width="24" height="24" rx="4" fill="#a21caf"/>
+<rect x="1050" y="519" width="24" height="24" rx="4" fill="#a21caf"/>
+<rect x="1080" y="519" width="24" height="24" rx="4" fill="#a21caf"/>
+<rect x="1110" y="519" width="24" height="24" rx="4" fill="#a21caf"/>
+<rect x="40" y="593" width="1120" height="100" rx="8" fill="#ecfeff" stroke="#0891b2" stroke-width="1.2"/>
+<text x="58" y="635" font-size="17" font-weight="700" fill="#0f172a">Right quality, too slow or costly</text><text x="58" y="661" font-size="13.5" fill="#475569">meets target, misses budget</text>
+<rect x="385" y="613" width="280" height="60" rx="6" fill="#ffffff" stroke="#0891b2"/><text x="400" y="638" font-size="15" font-weight="600" fill="#0f172a">Smaller model, routing, cascades</text><text x="400" y="660" font-size="12.5" fill="#475569">send easy requests to a cheap model</text>
+<text x="671" y="648" font-size="18" fill="#475569">→</text>
+<rect x="690" y="613" width="280" height="60" rx="6" fill="#ffffff" stroke="#0891b2" stroke-dasharray="5 4"/><text x="705" y="638" font-size="15" font-weight="600" fill="#0f172a">Cache, or fine-tune a small model</text><text x="705" y="660" font-size="12.5" fill="#475569">distill the task into a cheaper model</text>
+<rect x="990" y="631" width="24" height="24" rx="4" fill="#0891b2"/>
+<rect x="1020" y="631" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1050" y="631" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1080" y="631" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<rect x="1110" y="631" width="24" height="24" rx="4" fill="#e2e8f0"/>
+<text x="40" y="712" font-size="13" fill="#64748b">Thresholds: Anthropic (≈200k tokens / 500 pages in-prompt), OpenAI accuracy and model optimization guides. Cost bars are relative and illustrative.</text>
+</svg>
