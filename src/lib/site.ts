@@ -46,5 +46,6 @@ export const topics = {
   retrieval: { name: "Retrieval", blurb: "Vector search, indexes and retrieval internals for RAG and agents." },
   "llm-serving": { name: "LLM serving", blurb: "Inference internals: KV cache, prompt caching, batching and the cost of tokens." },
   "healthcare-ai": { name: "Healthcare AI", blurb: "AI in healthcare and life sciences." },
+  "ai-system-design": { name: "AI system design", blurb: "Designing production AI systems: requirements, architecture, trade-offs and the decisions behind them." },
 } as const;
 export type TopicSlug = keyof typeof topics;
