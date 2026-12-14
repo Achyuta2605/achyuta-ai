@@ -1,0 +1,162 @@
+---
+title: "Context architecture for LLM apps: where knowledge should live"
+description: "How to design context and knowledge architecture for LLM apps: what goes in the prompt, what is retrieved, hybrid search, freshness, ACLs and provenance."
+date: "2026-12-14"
+topic: "ai-system-design"
+featured: false
+keywords: ["context architecture", "knowledge architecture LLM", "context engineering", "context pipeline RAG", "hybrid search BM25 embeddings", "reciprocal rank fusion", "permission-aware RAG", "RAG access control", "RAG data freshness", "RAG provenance citations", "long context vs RAG", "just-in-time retrieval agents", "AI system design"]
+tldr: "Decide where each kind of knowledge lives before you pick a vector database. Small, stable, shared knowledge goes in the prompt (and in the prompt cache); large or permissioned documents go in a retrieval index; fast-changing facts are read live from the system of record through a tool. Then treat context as a pipeline with a token budget: hybrid retrieval (BM25 plus embeddings, fused and reranked), access control applied inside the query, freshness tracked per source, and a source ID on every chunk so every answer can be traced back."
+faq:
+  - q: "When should I put knowledge in the prompt instead of using RAG?"
+    a: "When it is small, changes slowly and every user may see all of it. Anthropic's guidance is that a knowledge base under about 200,000 tokens (roughly 500 pages) can go straight into the prompt, with prompt caching keeping the repeated part cheap. Retrieve when the corpus is larger, changes often, or has per-user permissions."
+  - q: "Does a long context window make RAG unnecessary?"
+    a: "No. Chroma tested 18 models and found performance becomes increasingly unreliable as input length grows, and that even one distractor passage lowers accuracy. Liu et al. showed models use information in the middle of long inputs worse than at the start or end. A bigger window raises the ceiling, but a short, relevant context still answers better and costs less."
+  - q: "What is hybrid search in RAG?"
+    a: "Running a lexical search (BM25, which matches exact terms) and a dense vector search (embeddings, which match meaning) for the same query and merging the two ranked lists, usually with reciprocal rank fusion. Anthropic measured that adding contextual BM25 to contextual embeddings cut top-20 retrieval failures by 49%, and adding a reranker brought the reduction to 67%."
+  - q: "How do you enforce document permissions in a RAG system?"
+    a: "Store each document's effective access list (user and group IDs) on every chunk at ingestion, and pass the caller's identity as a filter inside the retrieval query, so unauthorized chunks are never candidates. Never filter after the LLM sees the text. Keep the stored permissions in sync with the source, because they go stale when sharing changes."
+  - q: "What is provenance in a RAG pipeline?"
+    a: "The ability to trace every sentence of an answer to the exact source passage, document version and index time it came from. It needs a stable source ID, URL, version or hash and indexed-at timestamp on each chunk, citations in the answer, and a log of which chunks were in context for each request."
+---
+
+Most RAG projects start with a question about tooling: which vector database, which embedding model, what chunk size. The question that decides whether the system works comes earlier: **where should each piece of knowledge live, and how does it get into the model's context at the right moment, for the right user, in a form you can trace?** That is context and knowledge architecture.
+
+This is the second post in my AI system design series. The [first post](/blog/ai-system-design-framework) covered requirements, baselines and choosing between prompting, RAG, workflows and agents. This one assumes you have decided the model needs knowledge it does not have, and works through how to deliver it, from the seat of a forward deployed engineer connecting a model to a client's real data.
+
+## What is context and knowledge architecture?
+
+It is the set of decisions about what information the model sees on each request, where that information is stored, how it is selected, and how you prove where it came from. In practice it covers five questions:
+
+1. **Source**: should this knowledge come from the model's weights, the prompt, a retrieval index, a live API, or stored user memory?
+2. **Pipeline**: what happens between a user's question and the final prompt (rewriting, retrieval, filtering, ranking, packing)?
+3. **Retrieval mix**: which search methods, and how are their results combined?
+4. **Governance**: how fresh is the data, who is allowed to see it, and can every answer be traced to a source?
+5. **Timing**: is the knowledge loaded up front, or fetched by the model when it needs it?
+
+Anthropic describes the underlying constraint well. Models have a limited "attention budget": every token added to the context "depletes this budget by some amount", so the context has to be curated rather than filled ([Anthropic, Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)). Context architecture is how you spend that budget.
+
+## Where should an AI system's knowledge come from?
+
+Every fact the model uses has a natural home. Picking the wrong one is the most common design error I see: product prices embedded in a vector index that is re-indexed weekly, or a 40-page policy retrieved chunk by chunk when it would fit in the prompt.
+
+| Knowledge type | Example | Best home | Why |
+|---|---|---|---|
+| General language and domain knowledge | What a prior authorization is | Model weights | Already learned; do not pay tokens to repeat it |
+| Small, stable, shared reference | Style guide, 30-page product policy, tool instructions | System prompt, cached | Fits the budget, every user may see it, changes rarely |
+| Large document corpus | Manuals, contracts, tickets, wiki | Retrieval index | Too big for the prompt; only a few passages matter per question |
+| Volatile or transactional facts | Order status, stock level, account balance, lab result | Live tool call to the system of record | Any copy is stale the moment you make it |
+| Structured aggregates | "Revenue by region last quarter" | SQL or API query via a tool | Vector search cannot sum or join |
+| User and session state | Preferences, earlier decisions in a long task | Memory store, loaded selectively | Per user, grows over time |
+
+Four properties decide the row for any new source: **size** (does it fit in the budget?), **change rate** (how stale can it be?), **permissions** (do different users see different parts?) and **precision** (does the answer need an exact value or a computed result?). A fact that changes every minute or needs a join never belongs in an embedding index, however good the index is.
+
+<Figure
+  src="/blog/context-knowledge-architecture/knowledge-placement.svg"
+  alt="Decision map for where knowledge should live. Start with a piece of knowledge. If it changes faster than you can re-index, or needs exact values or aggregates, read it live through a tool from the system of record. Otherwise, if it is under about 200,000 tokens, shared by all users and changes rarely, put it in the cached system prompt. Otherwise, if it is a large corpus or has per-user permissions, put it in a retrieval index with access lists on each chunk. If it is per-user state built up over time, keep it in a memory store and load it selectively. All four paths feed a context assembler with a token budget."
+  caption="Decide the home of each knowledge source by change rate, size, permissions and precision, then let one assembler build the context."
+/>
+
+## Should knowledge be held in context or retrieved dynamically?
+
+The simplest option is to put everything in the prompt, and for small knowledge bases it is the right one. Anthropic's rule of thumb is that if a knowledge base is "smaller than 200,000 tokens (about 500 pages of material), you can just include the entire knowledge base in the prompt", with no RAG at all ([Anthropic, Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval)). Prompt caching makes the repeated prefix cheap; I covered the economics in [prompt caching for AI agents](/blog/prompt-caching-for-agents).
+
+Above that size, or once permissions differ per user, long context stops being a substitute for retrieval, for two measured reasons:
+
+- **Accuracy falls as input grows.** Chroma evaluated 18 models, including GPT-4.1, Claude 4, Gemini 2.5 and Qwen3, and found their "performance grows increasingly unreliable as input length grows". It also found that "even a single distractor reduces performance relative to the baseline" ([Chroma, Context Rot](https://www.trychroma.com/research/context-rot)). Every irrelevant passage you include is a potential distractor.
+- **Position matters.** Liu et al. showed that "performance can degrade significantly when changing the position of relevant information": models do best when the relevant passage is at the start or end of the input and worse when it sits in the middle, even long-context models ([Liu et al., Lost in the Middle, TACL 2024](https://aclanthology.org/2024.tacl-1.9/)).
+
+There is also a third option between "everything up front" and "retrieve before the call": **just-in-time retrieval**, where the agent holds lightweight references (file paths, stored queries, links) and loads data through tools when it needs it. Anthropic describes Claude Code as a hybrid: project instruction files are "dropped into context up front", while glob and grep let it "retrieve files just-in-time, effectively bypassing the issues of stale indexing" ([Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)).
+
+The trade-off is latency and control. Pre-retrieval costs one search before a single model call. Just-in-time retrieval costs a model turn per lookup and lets the model choose what to read, which is powerful for open-ended agent work and risky for a support bot that must answer in two seconds from approved content only. My default is: pre-retrieve for request/response assistants, just-in-time for agents working over code, files or databases, and the hybrid when there is a small set of always-relevant instructions plus a large explorable corpus.
+
+## What does the full context pipeline look like?
+
+Treat context as a pipeline with two halves: an offline ingestion path that prepares knowledge, and an online query path that assembles it under a budget for each request.
+
+<Figure
+  src="/blog/context-knowledge-architecture/context-pipeline.svg"
+  alt="Two-lane diagram of the context pipeline. Ingestion lane, run offline and incrementally: connectors pull from SharePoint, Confluence, tickets and databases; parse and clean; chunk with headings kept; contextualize each chunk with a short document summary; embed and build a BM25 index; store each chunk with source ID, URL, version hash, indexed-at time and access list of user and group IDs. Query lane, per request: user question plus identity; query rewrite; hybrid retrieval of BM25 top 50 and vector top 50 with an access-list filter inside both queries; reciprocal rank fusion; cross-encoder rerank to the top 8; context assembly under a token budget with system prompt, cached reference, live tool results and ranked chunks placed first; model generates an answer with citations; log the chunk IDs and versions used."
+  caption="Ingestion decides what is findable and who may find it. The query path decides what the model actually reads."
+/>
+
+Each stage exists to fix a specific failure:
+
+- **Chunking with structure.** Splitting on headings and keeping the heading path on each chunk stops a passage like "the limit is 30 days" from losing the fact that it is about refunds, not returns.
+- **Contextualizing chunks.** Anthropic's Contextual Retrieval prepends a short, model-written description of where the chunk sits in its document before embedding and BM25 indexing. Using prompt caching, they estimated the one-time cost at $1.02 per million document tokens ([Anthropic](https://www.anthropic.com/news/contextual-retrieval)).
+- **Query rewriting.** Conversational follow-ups ("what about for contractors?") are useless as search queries until they are rewritten into a standalone question.
+- **Assembly under a budget.** Set a hard token budget per section (instructions, reference, tool results, retrieved chunks, conversation history) and put the strongest evidence first, because of the position effect above. A context that silently grows with conversation length is a cost and accuracy bug.
+
+## How do you combine retrieval approaches?
+
+No single retrieval method covers every query. Dense embeddings match meaning ("how do I get my money back" finds the refund policy) but are weak on exact tokens: error codes, drug names, SKUs, clause numbers. BM25, a classic lexical ranking function, is the reverse. So production systems run both and merge the results.
+
+The standard merge is **reciprocal rank fusion (RRF)**, from Cormack, Clarke and Buettcher at SIGIR 2009. Each document scores the sum of 1 / (k + rank) across the result lists it appears in, where rank starts at 1. Elasticsearch implements it with the constant k defaulting to 60 ([Elastic, Reciprocal rank fusion](https://www.elastic.co/guide/en/elasticsearch/reference/8.19/rrf.html)). RRF needs no score calibration, which matters because BM25 scores and cosine similarities live on different scales.
+
+```python
+def rrf(result_lists, k=60, top_n=50):
+    """Fuse ranked lists of doc IDs (best first) with reciprocal rank fusion."""
+    scores = {}
+    for results in result_lists:
+        for rank, doc_id in enumerate(results, start=1):
+            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+    return sorted(scores, key=scores.get, reverse=True)[:top_n]
+
+fused = rrf([bm25_ids, vector_ids])          # both already ACL-filtered
+top = reranker.rank(query, fused)[:8]        # cross-encoder on ~50 candidates
+```
+
+After fusion, a **reranker** (a cross-encoder that reads the query and each candidate together) reorders a few dozen candidates far more accurately than either first-stage method, at the price of extra latency per request. The gains stack. Anthropic measured top-20 retrieval failure rates across codebases, fiction, arXiv and science papers:
+
+| Retrieval setup | Top-20 failure rate | Reduction |
+|---|---|---|
+| Standard embeddings | 5.7% | baseline |
+| Contextual embeddings | 3.7% | 35% |
+| Contextual embeddings + contextual BM25 | 2.9% | 49% |
+| Both, plus reranking | 1.9% | 67% |
+
+Source: [Anthropic, Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval). Your numbers will differ by corpus; the point is that each stage is measurable on your own eval set, and should earn its latency there.
+
+The third retrieval approach is **structured retrieval**: letting the model call SQL, a search API or a domain service through a tool. For anything with filters, joins or totals, that beats any text search. Many good systems route by query type: lexical-heavy for identifiers, hybrid for questions, tools for numbers.
+
+## How do you keep retrieved knowledge fresh?
+
+Freshness is three separate properties, and Glean's connector documentation names them cleanly: **content freshness** (does indexed content match the source?), **permission freshness** (do indexed access rules match current source permissions?) and **identity freshness** (do users, groups and memberships match?) ([Glean, Connector key terms](https://docs.glean.com/connectors/key-terms)). A system can be fresh on one and badly stale on another.
+
+The same docs separate an **incremental crawl**, which retrieves "changes since a previous crawl or source cursor", from a **full crawl**, which rescans everything and can reconcile content that changed or disappeared. You need both: incremental for speed, periodic full crawls to catch the deletes and moves that change feeds miss. A deleted policy that still answers questions is worse than a missing one.
+
+In practice I set a freshness target per source, write `indexed_at` and the source version on every chunk, and alert when the lag exceeds the target. If a source's target is shorter than you can re-index (stock levels, ticket status), it should not be indexed at all; it belongs behind a live tool call.
+
+## How do you enforce access control in retrieval?
+
+The rule is simple: **the model must never see a chunk the user could not open themselves.** Microsoft states this as the contract for Microsoft 365 Copilot: it "only surfaces organizational data to which individual users have at least view permissions", and its semantic index "honors the user identity-based access boundary" ([Microsoft, Data, privacy and security for Microsoft 365 Copilot](https://learn.microsoft.com/en-us/deployoffice/privacy/microsoft-365-copilot)).
+
+The usual implementation, described in a Microsoft engineering write-up on SharePoint RAG, is to resolve each document's effective permissions at ingestion, store `allowedUsers` and `allowedGroups` on every chunk, and pass the caller's user and group IDs as a filter in the search query, so that "authorization runs before documents are returned" ([Microsoft ISE, SharePoint document-level access](https://devblogs.microsoft.com/ise/sharepoint-doc-level-access/)). The same write-up is honest about the cost: "materialized permissions can become stale", so permission changes need webhooks or scheduled re-ingestion.
+
+Three details are easy to get wrong:
+
+1. **Filter inside the query, not after.** Post-filtering a top-k list returns fewer, worse results for users with narrow access. With approximate vector indexes, restrictive filters can also hurt recall; I covered why in [filtered vector search](/blog/filtered-vector-search).
+2. **Permission-correct is not the same as safe.** Copilot "respects existing permissions", and Microsoft warns that SharePoint's default sharing is "the most permissive option", which is why it offers Restricted Content Discovery to keep sensitive sites out of Copilot without changing access ([Microsoft, SharePoint best practices for Copilot](https://learn.microsoft.com/en-us/sharepoint/sharepoint-copilot-best-practices)). A RAG system makes overshared files easy to find. Audit sharing before you index.
+3. **Retrieved text is untrusted input.** A document anyone can edit can carry instructions aimed at the model. Treat chunks as data, not commands; see [prompt injection design patterns](/blog/prompt-injection-design-patterns). Runtime checks on what an agent then does with that text are the problem [AgentOverwatch](/projects/agentoverwatch) is built for.
+
+## How do you track provenance for every answer?
+
+Provenance means you can answer "where did this sentence come from?" for any output, weeks later. It needs three things:
+
+- **Metadata on every chunk**: a stable source ID, canonical URL, document version or content hash, heading path, `indexed_at`, and the access list.
+- **Citations in the answer**, tied to chunk IDs, not just document titles. Anthropic reports its built-in Citations feature increased recall accuracy by up to 15% over most custom implementations, and quotes the CEO of Endex, a financial research agent, saying source hallucinations and formatting issues fell "from 10% to 0%" ([Anthropic, Citations](https://www.anthropic.com/news/introducing-citations-api)).
+- **A context log per request**: which chunk IDs and versions were in the prompt, their ranks, and which tool results were used. When a user reports a wrong answer, this log tells you in minutes whether retrieval missed the right chunk, the right chunk was stale, or the model ignored it. Those three causes need completely different fixes.
+
+That log is also how failures become eval cases: the question, the context that was used and the correct source go straight into your retrieval test set, where you can measure recall at k on every change, the same discipline I argued for in [measuring agent reliability](/blog/pass-k-agent-reliability).
+
+## What I would do
+
+On a new client engagement, in this order:
+
+1. **Inventory the knowledge before choosing tools.** List every source with its size, change rate, owner, permission model and whether answers need exact values. Assign each a home from the table above. This usually removes half the planned index.
+2. **Start with the prompt if it fits.** If the shared knowledge is under roughly 200,000 tokens, put it in a cached system prompt and measure. Add retrieval only when the eval set shows misses or the corpus outgrows the budget.
+3. **When you retrieve, go hybrid from day one.** BM25 plus embeddings with RRF is cheap to build and protects you on identifiers. Add contextual chunk descriptions and a reranker when recall at 20 on your eval set says you need them.
+4. **Put access lists on chunks in the first version**, not after the security review. Retrofitting ACLs means re-ingesting everything.
+5. **Set freshness targets per source** and route anything that must be fresher than your indexing lag to a live tool.
+6. **Make provenance non-optional**: chunk IDs in citations, a context log per request, and a weekly review of the worst answers traced back through that log.
+
+The next post in this series covers model routing and gateways: once the context is right, which model should read it.

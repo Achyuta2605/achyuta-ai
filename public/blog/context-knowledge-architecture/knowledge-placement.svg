@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, Segoe UI, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1200" height="760" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Where should this knowledge live?</text>
+<text x="40" y="78" font-size="15" fill="#475569">Ask four questions in order: change rate and precision, size and sharing, permissions, ownership by user.</text>
+
+<rect x="440" y="104" width="320" height="52" rx="26" fill="#0f172a"/>
+<text x="600" y="137" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">A knowledge source</text>
+<line x1="600" y1="156" x2="600" y2="186" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+
+<!-- Q1 -->
+<rect x="330" y="190" width="540" height="70" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="600" y="220" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Changes faster than you can re-index, or needs</text>
+<text x="600" y="244" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">exact values, filters, joins or totals?</text>
+<line x1="870" y1="225" x2="905" y2="225" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="880" y="214" font-size="13" font-weight="700" fill="#b45309">yes</text>
+<rect x="910" y="180" width="250" height="100" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="928" y="208" font-size="16" font-weight="700" fill="#9a3412">Live tool call</text>
+<text x="928" y="232" font-size="13.5" fill="#334155">Query the system of record:</text>
+<text x="928" y="252" font-size="13.5" fill="#334155">order API, SQL, EHR, CRM</text>
+<text x="928" y="272" font-size="12.5" fill="#64748b">e.g. stock level, balance, status</text>
+<line x1="600" y1="260" x2="600" y2="300" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="610" y="285" font-size="13" font-weight="700" fill="#475569">no</text>
+
+<!-- Q2 -->
+<rect x="330" y="304" width="540" height="70" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="600" y="334" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Under ~200k tokens, same for every user,</text>
+<text x="600" y="358" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">and changes rarely?</text>
+<line x1="870" y1="339" x2="905" y2="339" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="880" y="328" font-size="13" font-weight="700" fill="#15803d">yes</text>
+<rect x="910" y="294" width="250" height="100" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+<text x="928" y="322" font-size="16" font-weight="700" fill="#166534">Cached system prompt</text>
+<text x="928" y="346" font-size="13.5" fill="#334155">Whole document in context,</text>
+<text x="928" y="366" font-size="13.5" fill="#334155">prefix cached across calls</text>
+<text x="928" y="386" font-size="12.5" fill="#64748b">e.g. policy, style guide, tool docs</text>
+<line x1="600" y1="374" x2="600" y2="414" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="610" y="399" font-size="13" font-weight="700" fill="#475569">no</text>
+
+<!-- Q3 -->
+<rect x="330" y="418" width="540" height="70" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="600" y="448" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">Per-user state that builds up over time</text>
+<text x="600" y="472" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">(preferences, earlier decisions)?</text>
+<line x1="870" y1="453" x2="905" y2="453" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="880" y="442" font-size="13" font-weight="700" fill="#7c3aed">yes</text>
+<rect x="910" y="408" width="250" height="100" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="928" y="436" font-size="16" font-weight="700" fill="#5b21b6">Memory store</text>
+<text x="928" y="460" font-size="13.5" fill="#334155">Keyed by user or task,</text>
+<text x="928" y="480" font-size="13.5" fill="#334155">loaded selectively</text>
+<text x="928" y="500" font-size="12.5" fill="#64748b">e.g. notes from a long agent task</text>
+<line x1="600" y1="488" x2="600" y2="528" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="610" y="513" font-size="13" font-weight="700" fill="#475569">no: large corpus, or per-user permissions</text>
+
+<rect x="330" y="532" width="540" height="84" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
+<text x="350" y="560" font-size="16" font-weight="700" fill="#3730a3">Retrieval index (hybrid BM25 + vectors)</text>
+<text x="350" y="584" font-size="13.5" fill="#334155">Chunks carry source ID, version, indexed_at and an access list</text>
+<text x="350" y="604" font-size="12.5" fill="#64748b">e.g. manuals, contracts, tickets, wiki, clinical guidelines</text>
+
+<!-- assembler -->
+<rect x="40" y="660" width="1120" height="70" rx="10" fill="#0f172a"/>
+<text x="600" y="690" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">Context assembler: one token budget per section, strongest evidence first</text>
+<text x="600" y="714" font-size="13.5" fill="#cbd5e1" text-anchor="middle">instructions + cached reference + tool results + memory + top reranked chunks + recent turns</text>
+<line x1="600" y1="616" x2="600" y2="656" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1160 230 L1180 230 L1180 640 L700 640 L700 656" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M1160 344 L1180 344" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<path d="M1160 458 L1180 458" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="40" y="560" font-size="13" fill="#64748b">Size, change rate,</text>
+<text x="40" y="580" font-size="13" fill="#64748b">permissions and precision</text>
+<text x="40" y="600" font-size="13" fill="#64748b">decide the home.</text>
+</svg>
