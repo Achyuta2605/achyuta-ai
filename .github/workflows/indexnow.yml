@@ -1,0 +1,32 @@
+name: IndexNow
+
+# Tells Bing, Yandex, Seznam, Naver and other IndexNow engines about every URL
+# in the live sitemap. Bing's index also feeds ChatGPT search and Copilot.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 10 * * 1,3,5" # Mon/Wed/Fri 4:00 PM IST, after the blog post deploys
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://achyuta-ai.vercel.app
+      KEY: 56a119925c510dd113f02c1899f778eb
+    steps:
+      - name: Check key file is live
+        run: test "$(curl -fsS "$SITE/$KEY.txt")" = "$KEY"
+      - name: Submit sitemap URLs
+        run: |
+          curl -fsS "$SITE/sitemap.xml" | grep -o '<loc>[^<]*</loc>' | sed -e 's/<loc>//' -e 's#</loc>##' > urls.txt
+          echo "Submitting $(wc -l < urls.txt) URLs"
+          jq -n --arg host "achyuta-ai.vercel.app" --arg key "$KEY" --arg loc "$SITE/$KEY.txt" \
+            --rawfile urls urls.txt \
+            '{host: $host, key: $key, keyLocation: $loc, urlList: ($urls | split("\n") | map(select(length > 0)))}' > body.json
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' --data @body.json)
+          echo "IndexNow HTTP $code"; cat resp.txt
+          case "$code" in 200|202) ;; *) exit 1 ;; esac

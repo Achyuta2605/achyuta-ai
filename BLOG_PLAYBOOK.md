@@ -24,3 +24,6 @@ title, description (150-160 chars), date, topic, keywords, tldr, faq, cover (opt
 - Facts checked against opened sources; no unsourced numbers.
 - Plain, technical wording; terms defined on first use.
 - `npm run build` passes; page checked on mobile.
+
+## After deploy
+- The IndexNow GitHub Action (`.github/workflows/indexnow.yml`) submits every sitemap URL to Bing/IndexNow on Mon/Wed/Fri at 4 PM IST. After a production deploy you can also run it on demand: `gh api -X POST repos/Achyuta2605/achyuta-ai/actions/workflows/indexnow.yml/dispatches -f ref=main`.
