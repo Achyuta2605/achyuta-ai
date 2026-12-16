@@ -1,0 +1,135 @@
+---
+title: "LLM gateways and model routing: cascades, fallbacks and risk"
+description: "How to design an LLM gateway and model routing: route by task, cost and risk, build cascades, handle provider fallbacks safely, and centralise keys and budgets."
+date: "2026-12-16"
+topic: "ai-system-design"
+featured: false
+keywords: ["LLM gateway", "AI gateway", "model routing", "LLM router", "model cascade", "LLM cascade", "provider fallback", "LLM fallback quality", "RouteLLM", "FrugalGPT", "LiteLLM proxy", "virtual keys budgets", "multi-provider LLM", "AI system design"]
+tldr: "A model gateway is one service that every LLM call goes through, so keys, budgets, rate limits, logging, fallbacks and routing live in one place instead of in every app. Route each request on task type, cost and risk: cheap models for easy, low-risk work, strong models for hard or high-stakes work, and a cascade (try small, check, escalate) only when you can check the small model's answer. Treat a fallback to a different model or provider as a behaviour change, not a free retry: test it with your evals and never let high-risk traffic fall back silently."
+faq:
+  - q: "What is an LLM gateway?"
+    a: "A proxy that sits between your applications and model providers and exposes one API for all of them. It holds the provider keys, issues per-team or per-app keys, enforces budgets and rate limits, logs every request with its cost, and applies retries, fallbacks, caching, guardrails and routing rules. Examples include LiteLLM Proxy and Cloudflare AI Gateway."
+  - q: "What is the difference between model routing and a model cascade?"
+    a: "A router picks one model before the call, using features of the request such as task type or a learned difficulty score. A cascade calls a cheap model first, checks its answer, and only calls a stronger model when the check fails. Routing pays for one call; a cascade can pay for two but uses the answer itself as evidence."
+  - q: "How much can model routing save?"
+    a: "It depends on your traffic mix. LMSYS reported RouteLLM routers cut cost by over 85% on MT Bench, 45% on MMLU and 35% on GSM8K versus using only GPT-4, while keeping 95% of GPT-4's performance. FrugalGPT reported up to 98% cost reduction matching GPT-4 on its benchmarks. Savings shrink when most queries genuinely need the strong model."
+  - q: "Is it safe to fall back to another LLM provider during an outage?"
+    a: "Only for traffic you have tested on the fallback. The same open model served by different providers can differ in tool-calling accuracy, and a different model family changes prompts, refusals and output format. Keep fallback targets in your eval suite, prefer the same model in another region first, and route high-risk requests to a queue or a human rather than to an untested model."
+  - q: "Should every company build its own LLM gateway?"
+    a: "Usually not from scratch. Open-source proxies such as LiteLLM and managed gateways such as Cloudflare AI Gateway already cover unified APIs, keys, budgets, retries and logging. Build the routing policy and risk rules yourself, because those encode your product's quality bar."
+---
+
+The first time a client asks "can we switch to the cheaper model?", most teams discover that the model name is hard-coded in fourteen places, each with its own API key, retry loop and cost logging (or none). The second time, they build a gateway. **A model gateway is the single service every LLM call passes through, and model routing is the policy inside it that decides which model answers which request.** Together they turn "which model?" from a code change into a configuration change you can test, measure and roll back.
+
+This is the third post in my AI system design series. The [framework post](/blog/ai-system-design-framework) set the quality, latency and cost trade-offs; the [context architecture post](/blog/context-knowledge-architecture) covered what the model reads. This one covers which model reads it, how you fail over when that model is down, and what a forward deployed engineer should centralise on day one at a client.
+
+## What does a model gateway actually do?
+
+A gateway (also called an AI gateway or LLM proxy) exposes one API to your applications and translates it to each provider behind it. Once all traffic goes through it, it is the natural home for every cross-cutting concern:
+
+| Concern | What the gateway does | Why it belongs here |
+|---|---|---|
+| Unified API | One request format for Anthropic, OpenAI, Bedrock, Vertex, self-hosted vLLM | Apps change models by config, not code |
+| Auth and keys | Holds provider keys; issues virtual keys per app, team or customer | Provider keys never sit in app code; one key can be revoked without rotating the rest |
+| Budgets and rate limits | Spend caps, tokens per minute, requests per minute, concurrent requests per key | One runaway agent cannot drain the org's quota |
+| Reliability | Timeouts, retries, cooldown of failing deployments, fallbacks | Consistent failure handling instead of fourteen retry loops |
+| Routing | Picks a model per request from rules or a learned router | The cost/quality policy lives in one reviewed place |
+| Caching | Exact (and sometimes semantic) response cache | Identical requests do not pay twice |
+| Guardrails | PII and DLP scanning, content filters on input and output | Every app gets the same baseline protection |
+| Observability | Logs request, model, tokens, latency, cost, cache hit, metadata tags | One cost and quality dashboard per team, feature and model |
+
+This is not a hypothetical list. Cloudflare AI Gateway's documented features include caching, rate limiting, spend and model-access policies, dynamic routing with fallbacks, an auto router, guardrails, data loss prevention, encrypted bring-your-own-keys, logging and custom costs ([Cloudflare AI Gateway features](https://developers.cloudflare.com/ai-gateway/features/)). LiteLLM Proxy, the most common open-source option, supports `max_budget` and `budget_duration` on global, team, user and virtual-key levels, plus `tpm_limit`, `rpm_limit` and `max_parallel_requests` per key, user and team ([LiteLLM budgets and rate limits](https://docs.litellm.ai/docs/proxy/users)).
+
+One detail from those docs is worth knowing before a client relies on it: LiteLLM's budgets are only enforced when its Postgres database is connected; without one, they fail open and requests keep being served. A spend control that silently fails open is a design decision you want to make on purpose, not discover in an invoice.
+
+<Figure
+  src="/blog/llm-gateway-model-routing/gateway-architecture.svg"
+  alt="Architecture of an LLM gateway. Three client applications (support copilot, internal agent, batch extraction job) call the gateway with their own virtual keys. Inside the gateway, requests pass in order through authentication and virtual keys, budget and rate limit checks, input guardrails and DLP, the routing policy, the response cache, and the reliability layer with timeouts, retries, cooldowns and fallbacks. The reliability layer calls four model backends: Anthropic API, OpenAI API, the same model on Bedrock or Vertex in another region, and a self-hosted vLLM model. Responses return through output guardrails, and every request writes a log record with model, tokens, cost, latency and cache hit to the observability store."
+  caption="Every LLM call passes through one gateway: identity and limits first, then routing, cache and reliability, with one log record per request."
+/>
+
+## How should you route on task, cost and risk?
+
+Anthropic's agent guide describes routing as classifying an input and sending it to a specialised follow-up, for example "routing easy/common questions to smaller, cost-efficient models like Claude Haiku 4.5 and hard/unusual questions to more capable models like Claude Sonnet 4.5", and warns that it works when "classification can be handled accurately" ([Anthropic, Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)). In client work I route on three axes, in this order.
+
+**1. Risk first.** Risk is what happens if the answer is wrong. Drafting a reply a human reviews is low risk. Extracting a dosage from a clinical note, approving a refund, or an agent call that writes to a production system is high risk. High-risk traffic gets a pinned, evaluated model and a pinned version, and is excluded from cost optimisation. Risk is usually known from the calling feature, so it should be set by the app (a header or the virtual key's metadata), not guessed by a classifier.
+
+**2. Task second.** Task type decides capability needs: classification, extraction to a schema, summarisation, open-ended reasoning, code, long-context reading, tool-using agent steps. Most of these are static: you know a feature does extraction. Static task routing is a lookup table in config and needs no machine learning.
+
+**3. Cost and difficulty last.** Within one task and risk tier, requests still vary in difficulty. This is where learned routers earn their keep. LMSYS trained routers on Chatbot Arena preference data to choose between GPT-4 and Mixtral 8x7B, and reported cost reductions of over 85% on MT Bench, 45% on MMLU and 35% on GSM8K versus GPT-4 alone, while keeping 95% of GPT-4's performance ([LMSYS, RouteLLM](https://lmsys.org/blog/2024-07-01-routellm/)). The spread between those numbers is the lesson: savings depend on how much of your traffic is easy. On MMLU, the best router still needed GPT-4 for 54% of calls to reach that 95% bar.
+
+| Routing method | Decides using | Cost of deciding | Good fit |
+|---|---|---|---|
+| Static rules | Feature, task type, risk tier, tenant | Zero | Most production traffic |
+| Heuristics | Input length, language, attachments, tool count | Near zero | Long-context or multimodal requests to capable models |
+| Classifier router | Small model or embedding classifier predicts difficulty | One cheap inference | High-volume chat with mixed difficulty |
+| Cascade | The cheap model's own answer, then a check | A possible second call | Tasks with a cheap, reliable correctness check |
+
+## What is a model cascade, and when is it worth it?
+
+A router decides before calling any model. A cascade calls the cheapest model first, checks the answer, and escalates to a stronger model only if the check fails. FrugalGPT, the best-known cascade paper, learns which combination of models to call per query and reports matching GPT-4 "with up to 98% cost reduction", or improving accuracy over GPT-4 by 4% at the same cost ([Chen, Zaharia and Zou, FrugalGPT](https://arxiv.org/abs/2305.05176)).
+
+The whole design rests on the check, also called the deferral rule. Options, from strongest to weakest:
+
+- **Deterministic validators.** The output must parse to a JSON schema, a SQL query must compile and return rows, generated code must pass tests, an extracted ID must exist in the database. These are cheap and reliable; cascades built on them work.
+- **A trained scorer.** FrugalGPT uses a learned scoring model that estimates whether an answer is acceptable. It needs labelled data from your own traffic.
+- **Model confidence.** Token probabilities from the small model. Google researchers found that the simple approach, averaging uncertainty over the whole output, suffers from a length bias, and that learned deferral rules using token-level uncertainty "can significantly outperform such simple aggregation strategies" ([Gupta et al., Language Model Cascades](https://arxiv.org/abs/2404.10136)). Many hosted APIs also do not expose log-probabilities for every model.
+- **The model judging itself.** Asking the small model "are you sure?" is the weakest signal and I avoid it for anything that matters.
+
+A cascade has two costs routers do not. Escalated requests pay for two calls and take longer, so if more than about half your traffic escalates, a router or the strong model alone is usually cheaper. And the check only catches the failures it was written to catch: a schema check accepts a well-formed answer with the wrong number in it.
+
+<Figure
+  src="/blog/llm-gateway-model-routing/routing-cascade-fallback.svg"
+  alt="Request flow for routing, cascade and fallback. A request arrives with a task type and a risk tier set by the calling app. High-risk requests go to a pinned strong model; if it fails they retry on the same model in another region, and if that fails they go to a queue or human review, never to a different model. Low and medium risk requests go to the router, which sends easy requests to a small model. The small model's answer goes to a validator (schema, tests, scorer). If it passes, the answer is returned and logged as served by the small model. If it fails, the request escalates to the strong model. Provider errors on low-risk traffic fall back through the same model on another provider or region, then to a tested alternate model, and every fallback is logged with its reason."
+  caption="Risk decides the path first. Cascades need a real check, and fallbacks only go to targets that passed the same evals."
+/>
+
+## Why are provider fallbacks a quality risk?
+
+Fallbacks look like plain reliability engineering: provider returns 429 or 503, try the next one. LiteLLM, for example, separates `fallbacks` for general errors such as rate limits from `context_window_fallbacks` (switch to a longer-context model when the input is too long) and `content_policy_fallbacks`, and cools down a deployment after repeated failures (its example uses `allowed_fails: 3` and `cooldown_time: 30` seconds) ([LiteLLM reliability docs](https://docs.litellm.ai/docs/proxy/reliability)). The mechanics are solved. The risk is that a fallback quietly changes the system you are running.
+
+**Same model, different provider, different behaviour.** OpenRouter, which serves the same open-weight models through many providers, found that providers vary in tool-calling accuracy and in how often the model chooses to call a tool at all, by more than standard benchmarks suggest, and launched "Exacto" endpoints that route only to providers with the best tool-calling accuracy ([OpenRouter, Provider variance](https://openrouter.ai/blog/announcements/provider-variance-introducing-exacto/)). Moonshot AI built a vendor verifier for Kimi models after third-party APIs showed a "stark contrast" with its official API, naming misused decoding parameters, KV cache bugs and quantization as causes ([Kimi Vendor Verifier](https://www.kimi.com/en/blog/kimi-vendor-verifier)).
+
+**Even one provider routes internally.** Anthropic serves Claude across AWS Trainium, NVIDIA GPUs and Google TPUs. In August 2025 a routing bug sent some Sonnet 4 requests to servers configured for the 1M-token context window; at the worst hour 16% of Sonnet 4 requests were affected, and because routing was sticky, follow-up messages tended to land on the same wrong server. Anthropic's postmortem notes their evaluations "simply didn't capture the degradation users were reporting" ([Anthropic, A postmortem of three recent issues](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)). If the provider's own evals missed it, your app's generic health check will too.
+
+**A different model family is a different program.** Prompts tuned for one model, tool-call formats, refusal behaviour, finish reasons and output length all change. A team writing on Sonar's blog moved agent orchestration from Claude Sonnet to Kimi K2.5, which was about 5x cheaper per token, and total cost went up: a tool-call loop burned roughly 500,000 tokens on one review, a `finish_reason=stop` returned alongside tool calls broke their retry logic, and failover between providers under rate limits kept invalidating prompt caches ([Sonar, We switched to a 5x cheaper LLM](https://www.sonarsource.com/blog/we-switched-to-a-5x-cheaper-llm-our-costs-went-up/)). Their conclusion: "OpenAI-compatible" describes the request shape, not the behaviour.
+
+That last point connects to caching. A fallback to another provider starts with a cold prompt cache, so the first calls after failover cost more and run slower; I covered why cache hit rate dominates agent bills in [prompt caching for AI agents](/blog/prompt-caching-for-agents).
+
+## How do you make fallbacks safe?
+
+Order fallback targets by how much behaviour they change, and only include targets that have passed your evals:
+
+1. **Retry the same deployment** with backoff, for transient errors only (timeouts, 429, 5xx), with a capped retry count.
+2. **Same model and version in another region or cloud** (for example the provider's own API, then the same model on Bedrock or Vertex). Smallest behaviour change, but not zero, as the postmortem above shows.
+3. **A tested alternate model** with its own prompt variant, for low and medium risk traffic only.
+4. **Degraded mode**: a cached or templated answer, a shorter feature, or a queue that retries later.
+5. **A human**, for high-risk work.
+
+Three rules make this hold up. Run the fallback targets through the same eval suite as the primary on every prompt change, so step 3 is a known quantity rather than a hope; the measurement discipline is the one from [measuring agent reliability with pass^k](/blog/pass-k-agent-reliability). Log every fallback with its reason and the model that actually answered, because "which model produced this?" is the first question in any incident. And alert on fallback rate, since a provider that is failing over 20% of the time is an outage you are paying for twice.
+
+## Why centralise auth, limits and tracking in the gateway?
+
+Because these controls only work if nothing can go around them.
+
+- **Keys.** Provider keys live only in the gateway. Each app, team, environment and (for agents) each agent gets its own virtual key with an allowed-model list. Leaked keys are revoked one at a time, and the blast radius is one budget.
+- **Limits.** Budgets per key with a reset period, tokens and requests per minute, and concurrency caps. Agents need per-session caps too: a single looping session is the most common cause of a surprise bill. Decide whether limits fail open or fail closed when the gateway's database is down.
+- **Attribution.** Tag every request with app, feature, tenant, user and prompt version. Cost per successful task, per feature and per customer is what lets you have the routing conversation with data. Per-token prices alone mislead, as the Sonar example shows.
+- **Policy.** Data residency, which providers may see which data class (for example, no PHI to providers without a business associate agreement), and model allow-lists per tenant are easier to audit in one config than in fourteen codebases.
+
+One caution: a gateway is now on the hot path of every AI feature. Run it with redundancy, keep its own latency small and monitored, and give apps a documented behaviour for when the gateway itself is down. Security checks on what an agent does with a model's output, such as which tools it calls, sit after the gateway; that runtime layer is what I built [AgentOverwatch](/projects/agentoverwatch) for.
+
+## What I would do
+
+On a new client engagement, this is the order I would follow:
+
+1. **Put a gateway in front of everything in week one**, before any routing. An open-source proxy such as LiteLLM or a managed gateway is enough. The immediate wins are per-feature cost data, virtual keys and one retry policy. You cannot route well on data you do not collect.
+2. **Assign a risk tier to every feature** with the client's domain owner, and write it into the gateway config. High-risk features get pinned models and versions, no cross-model fallback, and a human or a queue as the last resort.
+3. **Start with static routing.** Map task types to the cheapest model that passes that task's eval. It is cheap to build and easy to audit; measure its savings before adding anything smarter.
+4. **Add a cascade only where a deterministic check exists**: schema-valid extraction, SQL that runs, code that passes tests. Measure the escalation rate; if it climbs past half, drop the cascade.
+5. **Consider a learned router last**, for high-volume, mixed-difficulty chat, trained and evaluated on the client's own traffic, not on public benchmark numbers.
+6. **Treat every fallback target as a production model**: same evals, logged with a reason, alerted on rate, and tested in a game day where the primary provider is switched off on purpose.
+
+The goal is not the cheapest call. It is the lowest cost per correct outcome, at the risk level each feature can tolerate, with one place to see and change all of it.
+
+The next post in this series covers latency and inference optimisation: breaking a request's latency into parts and deciding which ones you can actually shrink.
