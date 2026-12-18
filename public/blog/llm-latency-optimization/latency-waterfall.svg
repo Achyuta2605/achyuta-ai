@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="800" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Where the seconds go: one support-copilot request, two designs</text>
+<text x="40" y="78" font-size="15" fill="#475569">Illustrative budget at 20 ms per output token. Bars on the same row band that overlap run in parallel.</text>
+<text x="40" y="122" font-size="16" font-weight="700" fill="#b91c1c">NAIVE: everything sequential, no streaming</text>
+<rect x="230.0" y="140" width="4.2" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="218" y="157" font-size="13" fill="#334155" text-anchor="end">Gateway + auth</text>
+<text x="240.2" y="157" font-size="12" fill="#475569">50 ms</text>
+<rect x="234.2" y="172" width="16.8" height="24" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="218" y="189" font-size="13" fill="#334155" text-anchor="end">Input guardrail</text>
+<text x="257.0" y="189" font-size="12" fill="#b45309">200 ms</text>
+<rect x="251.0" y="204" width="33.6" height="24" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text x="218" y="221" font-size="13" fill="#334155" text-anchor="end">Rewrite LLM call</text>
+<text x="290.6" y="221" font-size="12" fill="#6d28d9">TTFT 400</text>
+<rect x="284.6" y="204" width="100.8" height="24" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="292.6" y="221" font-size="12" fill="#15803d">60 tok</text>
+<rect x="385.4" y="236" width="25.2" height="24" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text x="218" y="253" font-size="13" fill="#334155" text-anchor="end">Retrieval</text>
+<text x="416.6" y="253" font-size="12" fill="#0369a1">300 ms</text>
+<rect x="410.6" y="268" width="21.0" height="24" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text x="218" y="285" font-size="13" fill="#334155" text-anchor="end">Order API</text>
+<text x="437.6" y="285" font-size="12" fill="#0369a1">250 ms</text>
+<rect x="431.6" y="300" width="75.6" height="24" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text x="218" y="317" font-size="13" fill="#334155" text-anchor="end">Answer LLM call</text>
+<text x="513.2" y="317" font-size="12" fill="#6d28d9">TTFT 900 ms</text>
+<rect x="507.2" y="300" width="588.0" height="24" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="515.2" y="317" font-size="12" fill="#15803d">decode 350 tokens = 7,000 ms</text>
+<rect x="1095.2" y="332" width="21.0" height="24" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="218" y="349" font-size="13" fill="#334155" text-anchor="end">Output guardrail</text>
+<text x="1122.2" y="349" font-size="12" fill="#b45309">250</text>
+<line x1="230.0" y1="134" x2="230.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="230.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">0 s</text>
+<line x1="314.0" y1="134" x2="314.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="314.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">1 s</text>
+<line x1="398.0" y1="134" x2="398.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="398.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">2 s</text>
+<line x1="482.0" y1="134" x2="482.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="482.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">3 s</text>
+<line x1="566.0" y1="134" x2="566.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="566.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">4 s</text>
+<line x1="650.0" y1="134" x2="650.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="650.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">5 s</text>
+<line x1="734.0" y1="134" x2="734.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="734.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">6 s</text>
+<line x1="818.0" y1="134" x2="818.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="818.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">7 s</text>
+<line x1="902.0" y1="134" x2="902.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="902.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">8 s</text>
+<line x1="986.0" y1="134" x2="986.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="986.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">9 s</text>
+<line x1="1070.0" y1="134" x2="1070.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="1070.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">10 s</text>
+<line x1="1154.0" y1="134" x2="1154.0" y2="362" stroke="#e2e8f0" stroke-width="1"/>
+<text x="1154.0" y="380" font-size="12" fill="#64748b" text-anchor="middle">11 s</text>
+<line x1="1116.2" y1="128" x2="1116.2" y2="362" stroke="#b91c1c" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="1110.2" y="124" font-size="13" font-weight="700" fill="#b91c1c" text-anchor="end">first text = full answer at 10.55 s</text>
+<text x="40" y="428" font-size="16" font-weight="700" fill="#15803d">OPTIMISED: one model call, parallel I/O, cached prefix, short streamed answer</text>
+<rect x="230.0" y="446" width="4.2" height="24" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="218" y="463" font-size="13" fill="#334155" text-anchor="end">Gateway + auth</text>
+<text x="240.2" y="463" font-size="12" fill="#475569">50 ms</text>
+<rect x="234.2" y="478" width="16.8" height="24" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="218" y="495" font-size="13" fill="#334155" text-anchor="end">Input guardrail</text>
+<text x="257.0" y="495" font-size="12" fill="#b45309">200 ms</text>
+<rect x="234.2" y="510" width="25.2" height="24" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text x="218" y="527" font-size="13" fill="#334155" text-anchor="end">Retrieval</text>
+<text x="265.4" y="527" font-size="12" fill="#0369a1">300 ms</text>
+<rect x="234.2" y="542" width="21.0" height="24" rx="4" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text x="218" y="559" font-size="13" fill="#334155" text-anchor="end">Order API</text>
+<text x="261.2" y="559" font-size="12" fill="#0369a1">250 ms</text>
+<rect x="259.4" y="574" width="42.0" height="24" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text x="218" y="591" font-size="13" fill="#334155" text-anchor="end">Answer LLM call</text>
+<text x="307.4" y="591" font-size="12" fill="#6d28d9">TTFT 500 (cache hit)</text>
+<rect x="301.4" y="574" width="302.4" height="24" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="351.4" y="591" font-size="12" fill="#15803d">decode 180 tokens = 3,600 ms, streamed</text>
+<text x="218" y="623" font-size="13" fill="#334155" text-anchor="end">Output check per sentence</text>
+<rect x="335.0" y="606" width="8.4" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="402.2" y="606" width="8.4" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="469.4" y="606" width="8.4" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="536.6" y="606" width="8.4" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<rect x="603.8" y="606" width="8.4" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="620.2" y="623" font-size="12" fill="#b45309">100 ms each</text>
+<line x1="230.0" y1="440" x2="230.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="230.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">0 s</text>
+<line x1="314.0" y1="440" x2="314.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="314.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">1 s</text>
+<line x1="398.0" y1="440" x2="398.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="398.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">2 s</text>
+<line x1="482.0" y1="440" x2="482.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="482.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">3 s</text>
+<line x1="566.0" y1="440" x2="566.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="566.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">4 s</text>
+<line x1="650.0" y1="440" x2="650.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="650.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">5 s</text>
+<line x1="734.0" y1="440" x2="734.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="734.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">6 s</text>
+<line x1="818.0" y1="440" x2="818.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="818.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">7 s</text>
+<line x1="902.0" y1="440" x2="902.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="902.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">8 s</text>
+<line x1="986.0" y1="440" x2="986.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="986.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">9 s</text>
+<line x1="1070.0" y1="440" x2="1070.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="1070.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">10 s</text>
+<line x1="1154.0" y1="440" x2="1154.0" y2="640" stroke="#e2e8f0" stroke-width="1"/>
+<text x="1154.0" y="658" font-size="12" fill="#64748b" text-anchor="middle">11 s</text>
+<line x1="343.4" y1="440" x2="343.4" y2="640" stroke="#15803d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<line x1="612.2" y1="440" x2="612.2" y2="640" stroke="#15803d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="349.4" y="702" font-size="13" font-weight="700" fill="#15803d">first text at ~1.35 s</text>
+<text x="618.2" y="702" font-size="13" font-weight="700" fill="#15803d">full answer at ~4.55 s</text>
+<rect x="40" y="734" width="18" height="18" rx="3" fill="#f1f5f9" stroke="#475569"/>
+<text x="66" y="748" font-size="13" fill="#334155">Network / gateway</text>
+<rect x="227.8" y="734" width="18" height="18" rx="3" fill="#fef3c7" stroke="#b45309"/>
+<text x="253.8" y="748" font-size="13" fill="#334155">Guardrail</text>
+<rect x="356.40000000000003" y="734" width="18" height="18" rx="3" fill="#e0f2fe" stroke="#0369a1"/>
+<text x="382.40000000000003" y="748" font-size="13" fill="#334155">Retrieval / API I/O</text>
+<rect x="559.0" y="734" width="18" height="18" rx="3" fill="#ede9fe" stroke="#6d28d9"/>
+<text x="585.0" y="748" font-size="13" fill="#334155">Model TTFT (queue + prefill)</text>
+<rect x="828.2" y="734" width="18" height="18" rx="3" fill="#dcfce7" stroke="#15803d"/>
+<text x="854.2" y="748" font-size="13" fill="#334155">Model decode (TPOT x tokens)</text>
+</svg>

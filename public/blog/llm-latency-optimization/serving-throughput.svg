@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" font-family="Inter, Segoe UI, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1200" height="820" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Inside the inference server: two phases, one trade-off</text>
+<text x="40" y="78" font-size="15" fill="#475569">Prefill sets time to first token. Decode sets time per output token. Batching trades one user's latency for fleet throughput.</text>
+<rect x="40" y="110" width="210" height="130" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<text x="56" y="138" font-size="16" font-weight="700" fill="#0f172a">Request queue</text>
+<text x="56" y="162" font-size="13" fill="#334155">Waits for a batch slot</text>
+<text x="56" y="182" font-size="13" fill="#334155">and free KV-cache memory</text>
+<text x="56" y="202" font-size="13" fill="#334155">Grows when load</text>
+<text x="56" y="222" font-size="13" fill="#334155">exceeds goodput</text>
+<rect x="300" y="110" width="330" height="130" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text x="316" y="138" font-size="16" font-weight="700" fill="#0f172a">Prefill (compute-bound)</text>
+<text x="316" y="162" font-size="13" fill="#334155">Reads ALL prompt tokens in one</text>
+<text x="316" y="182" font-size="13" fill="#334155">parallel forward pass</text>
+<text x="316" y="202" font-size="13" fill="#334155">Writes their keys/values to KV cache</text>
+<text x="316" y="222" font-size="13" fill="#334155">Ends with token 1  →  sets TTFT</text>
+<rect x="680" y="110" width="330" height="130" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text x="696" y="138" font-size="16" font-weight="700" fill="#0f172a">Decode loop (memory-bound)</text>
+<text x="696" y="162" font-size="13" fill="#334155">One token per forward pass</text>
+<text x="696" y="182" font-size="13" fill="#334155">Each pass re-reads weights + KV cache</text>
+<text x="696" y="202" font-size="13" fill="#334155">Repeats until stop or max_tokens</text>
+<text x="696" y="222" font-size="13" fill="#334155">Gap between tokens = TPOT</text>
+<rect x="1050" y="110" width="120" height="130" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+<text x="1066" y="138" font-size="16" font-weight="700" fill="#0f172a">User</text>
+<text x="1066" y="162" font-size="13" fill="#334155">Streamed</text>
+<text x="1066" y="182" font-size="13" fill="#334155">tokens</text>
+<line x1="250" y1="175" x2="298" y2="175" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="630" y1="175" x2="678" y2="175" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="1010" y1="175" x2="1048" y2="175" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 960 240 C 960 272, 730 272, 730 244" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#a)"/>
+<text x="845" y="284" font-size="12" fill="#15803d" text-anchor="middle">next token, append to KV cache</text>
+<rect x="300" y="306" width="710" height="46" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="316" y="335" font-size="14" fill="#7c2d12"><tspan font-weight="700">Formula:</tspan> latency = TTFT + TPOT × output tokens.  Interference: a long prefill in the same batch stalls everyone's decode.</text>
+<text x="40" y="400" font-size="17" font-weight="700" fill="#0f172a">Batch size 1 → 64 (Databricks measurement)</text>
+<line x1="70" y1="700" x2="470" y2="700" stroke="#334155" stroke-width="1.5"/>
+<rect x="100" y="683" width="50" height="17" fill="#93c5fd" rx="3"/>
+<text x="125" y="675" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">1x</text>
+<rect x="170" y="462" width="50" height="238" fill="#1d4ed8" rx="3"/>
+<text x="195" y="454" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">14x</text>
+<rect x="300" y="683" width="50" height="17" fill="#fca5a5" rx="3"/>
+<text x="325" y="675" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">1x</text>
+<rect x="370" y="632" width="50" height="68" fill="#b91c1c" rx="3"/>
+<text x="395" y="624" font-size="14" font-weight="700" fill="#0f172a" text-anchor="middle">4x</text>
+<text x="125" y="720" font-size="12" fill="#475569" text-anchor="middle">batch 1</text>
+<text x="195" y="720" font-size="12" fill="#475569" text-anchor="middle">batch 64</text>
+<text x="325" y="720" font-size="12" fill="#475569" text-anchor="middle">batch 1</text>
+<text x="395" y="720" font-size="12" fill="#475569" text-anchor="middle">batch 64</text>
+<text x="160" y="744" font-size="14" font-weight="700" fill="#1d4ed8" text-anchor="middle">Throughput (tokens/s, all users)</text>
+<text x="360" y="744" font-size="14" font-weight="700" fill="#b91c1c" text-anchor="middle">Latency per request</text>
+<text x="40" y="780" font-size="13" fill="#475569">Set the latency target first, then batch as large as the target allows (that is goodput).</text>
+<text x="520" y="400" font-size="17" font-weight="700" fill="#0f172a">Schedulers that move the curve (published results)</text>
+<rect x="520" y="420" width="640" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="536" y="448" font-size="15" font-weight="700" fill="#0f172a">Continuous batching</text>
+<text x="536" y="472" font-size="13" fill="#475569">join/leave the batch every iteration</text>
+<text x="1144" y="472" font-size="13" font-weight="700" fill="#15803d" text-anchor="end">10-20x throughput vs dynamic batching</text>
+<rect x="520" y="508" width="640" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="536" y="536" font-size="15" font-weight="700" fill="#0f172a">PagedAttention (vLLM)</text>
+<text x="536" y="560" font-size="13" fill="#475569">KV cache in blocks, near-zero waste</text>
+<text x="1144" y="560" font-size="13" font-weight="700" fill="#15803d" text-anchor="end">2-4x throughput at same latency</text>
+<rect x="520" y="596" width="640" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="536" y="624" font-size="15" font-weight="700" fill="#0f172a">Chunked prefill (Sarathi-Serve)</text>
+<text x="536" y="648" font-size="13" fill="#475569">split long prompts, no decode stalls</text>
+<text x="1144" y="648" font-size="13" font-weight="700" fill="#15803d" text-anchor="end">2.6x-5.6x capacity under tail targets</text>
+<rect x="520" y="684" width="640" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="536" y="712" font-size="15" font-weight="700" fill="#0f172a">Disaggregation (DistServe)</text>
+<text x="536" y="736" font-size="13" fill="#475569">prefill and decode on separate GPUs</text>
+<text x="1144" y="736" font-size="13" font-weight="700" fill="#15803d" text-anchor="end">7.4x more requests within SLOs</text>
+</svg>
