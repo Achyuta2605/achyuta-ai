@@ -1,0 +1,172 @@
+---
+title: "LLM latency optimization: where the seconds go, how to cut them"
+description: "How to cut LLM app latency: split it into TTFT, decode and pipeline time, stream, parallelise, use smaller models and shorter outputs, and size throughput."
+date: "2026-12-18"
+topic: "ai-system-design"
+featured: false
+keywords: ["LLM latency optimization", "reduce LLM latency", "time to first token", "TTFT", "TPOT", "inter-token latency", "LLM streaming", "parallel tool calls", "LLM inference optimization", "continuous batching", "LLM throughput", "goodput", "latency budget", "AI system design"]
+tldr: "End-to-end latency in an LLM app is the sum of the pipeline around the model (gateway, guardrails, retrieval, tool calls) plus, for each sequential model call, time to first token and time per output token multiplied by the number of output tokens. Output length usually dominates, so the biggest wins are fewer sequential model calls, shorter outputs, running independent steps in parallel and streaming the answer. At scale, latency and throughput trade off through batching, so set latency targets first and size the fleet for goodput: requests per second that still meet those targets."
+faq:
+  - q: "What is the difference between TTFT and TPOT?"
+    a: "Time to first token (TTFT) is how long a user waits before the first token of the answer arrives; it covers queueing, network and processing the whole prompt (prefill). Time per output token (TPOT), also called inter-token latency, is the gap between each later token. Databricks gives the end-to-end formula as latency = TTFT + TPOT × number of output tokens."
+  - q: "Does cutting the prompt length reduce LLM latency?"
+    a: "Less than cutting output. Input tokens are processed in parallel during prefill, while output tokens are generated one at a time. Databricks measured that adding 512 input tokens increased latency less than generating 8 more output tokens on MPT models. Very long prompts still raise TTFT, which is where prompt caching helps: Anthropic reported a 100,000-token cached prompt dropping TTFT from 11.5 s to 2.4 s."
+  - q: "Does streaming make an LLM faster?"
+    a: "No, the total generation time is the same. Streaming cuts perceived latency because the user starts reading after the first token instead of after the last. If you run output guardrails, check buffered chunks such as sentences rather than the whole answer, or streaming gives back most of its benefit."
+  - q: "How do I run LLM tool calls in parallel?"
+    a: "Find steps that do not depend on each other's output and start them together, for example retrieval, an order lookup and an input safety check. In agents, let the model emit several independent tool calls in one turn and execute them concurrently. The LLMCompiler paper reported up to 3.7x lower latency than sequential ReAct-style execution by planning and running function calls in parallel."
+  - q: "What is goodput in LLM serving?"
+    a: "Goodput is the highest request rate a system can serve while a target share of requests (for example 90%) still meets both the TTFT and TPOT objectives. It is a better capacity metric than raw throughput, because throughput can be pushed up with large batches that break the latency your users feel."
+---
+
+A client demo goes well until someone asks the copilot a real question and the room watches a spinner for nine seconds. The model is rarely the only reason. **End-to-end latency in an LLM application is a chain: gateway and guardrails, retrieval and tool calls, then every sequential model call, each costing time to first token plus a per-token cost for every token it writes.** Optimising it starts with measuring which links are long, and the answer is usually "too many sequential calls, writing too many tokens", not "the GPU is slow".
+
+This is the fourth post in my AI system design series. The [framework post](/blog/ai-system-design-framework) set the quality, latency and cost trade-off, the [context architecture post](/blog/context-knowledge-architecture) covered what the model reads, and the [gateway and routing post](/blog/llm-gateway-model-routing) covered which model answers. This one covers how fast it answers, from the user's screen down to the inference server, and what a forward deployed engineer can change at each layer.
+
+## What is end-to-end latency made of in an LLM app?
+
+Two numbers describe a single model call. **Time to first token (TTFT)** is the wait before the first output token arrives. It includes network, queueing at the provider or your server, and **prefill**: the forward pass that reads the whole prompt and fills the KV cache (the stored attention keys and values for every prompt token). **Time per output token (TPOT)**, also called inter-token latency, is the gap between each later token, produced one at a time during **decode**. Databricks writes the total as `latency = TTFT + TPOT × output tokens`, and states plainly that "output length dominates overall response latency" ([Databricks, LLM inference performance engineering](https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices)).
+
+That formula covers one call. A production request is a pipeline around several calls:
+
+| Component | Typical cause of delay | Runs on the critical path? |
+|---|---|---|
+| Network and gateway | TLS, auth, rate-limit checks, logging | Always |
+| Input guardrails | Moderation or prompt-injection classifier, PII scan | Usually |
+| Query rewriting or routing | An extra LLM call before the real one | Often, and often avoidable |
+| Retrieval | Embedding the query, vector and keyword search, reranking | When grounding is needed |
+| Tool and API calls | Order systems, CRMs, databases, code execution | In agents, many times |
+| Model calls | TTFT + TPOT × output tokens, per sequential call | Always |
+| Output guardrails | Checking the answer before showing it | When output risk is high |
+| Rendering | Client-side work, markdown, citations | Always, usually small |
+
+The key word is **sequential**. Components that wait for each other add up. Components that can start together only cost as much as the slowest one. In an agent loop, the same model call repeats once per step, so a 10-step agent pays TTFT ten times.
+
+You also need the right statistic. Average latency hides the requests users complain about; report p50 and p95 (the median and the 95th percentile), as OpenAI's latency guide recommends ([OpenAI, Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)). Tails matter more when a request fans out: Google's Dean and Barroso showed that if each of 100 servers is slow one time in 100, "63% of user requests will take more than one second" when a request waits for all of them ([Dean and Barroso, The Tail at Scale](https://research.google/pubs/pub40801/)). A RAG request that queries several indexes and tools has the same shape.
+
+## How do you build a latency budget for an AI feature?
+
+Start from what the user should feel, not from what the model can do. Nielsen's long-standing limits still frame it: about 0.1 s feels instant, about 1 s keeps the user's train of thought, and beyond about 10 s "you break the flow" ([Nielsen Norman Group, Powers of 10 time scales in UX](https://www.nngroup.com/articles/powers-of-10-time-scales-in-ux/)). For a chat copilot I translate that into two targets: first visible text within about 1.5 s at p95, and a full answer within a few seconds after that. A background extraction job has no TTFT target at all, only a deadline.
+
+Then write the budget as a table, one row per component, with a p95 target for each, and measure the real trace against it. Here is an illustrative budget for a customer-support copilot answering "can I still return these headphones?". The numbers are an example for teaching, not a benchmark, assuming about 20 ms per output token (50 tokens per second).
+
+| Step | Naive design | Optimised design |
+|---|---|---|
+| Gateway, auth, logging | 50 ms | 50 ms |
+| Input guardrail | 200 ms (sequential) | 200 ms (in parallel) |
+| Query rewrite LLM call | 400 ms TTFT + 60 tokens = 1,600 ms | removed: retrieval uses the raw query plus keyword search |
+| Retrieval | 300 ms (sequential) | 300 ms (in parallel) |
+| Order API lookup | 250 ms (sequential) | 250 ms (in parallel) |
+| Answer call TTFT | 900 ms | 500 ms (stable prefix hits the prompt cache) |
+| Answer decode | 350 tokens = 7,000 ms | 180 tokens = 3,600 ms (asked for 3 short sentences plus citation) |
+| Output guardrail | 250 ms on the full answer | 100 ms per buffered sentence while streaming |
+| **First visible text** | **10,550 ms** | **about 1,350 ms** |
+| **Complete answer** | **10,550 ms** | **about 4,550 ms** |
+
+Nothing in the right column needed a faster GPU. The answer is shorter, one model call is gone, three independent steps overlap, the prompt prefix is cached and the answer streams. This mirrors the worked example in OpenAI's latency guide, where a support assistant with "three model calls in sequence" is fixed by merging the routing step into one call, fetching policy and order details concurrently and streaming the reply ([OpenAI, Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)).
+
+<Figure
+  src="/blog/llm-latency-optimization/latency-waterfall.svg"
+  alt="Two waterfall timelines for a customer-support copilot request. The naive design runs gateway, input guardrail, a query-rewrite LLM call, retrieval, an order API call, the answer LLM call and an output guardrail one after another, so the user sees nothing until 10.55 seconds. The optimised design runs the gateway, then the input guardrail, retrieval and order API in parallel, then a single answer call with a cached prompt prefix whose output streams sentence by sentence through the output guardrail. First visible text arrives at about 1.35 seconds and the full answer at about 4.55 seconds."
+  caption="Same request, same model, same hardware: fewer sequential calls, parallel I/O, a cached prefix, shorter output and streaming. Illustrative numbers at 20 ms per output token."
+/>
+
+## Why does output length matter more than prompt length?
+
+Prefill processes all prompt tokens in parallel, so it uses the GPU's compute well. Decode produces one token per forward pass, and each pass has to read the model weights and KV cache from GPU memory, so it is limited by memory bandwidth, not compute. Databricks measured that on MPT models "the addition of 512 input tokens increases latency less than the production of 8 additional output tokens" ([Databricks](https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices)). The practical ranking for a single call is therefore:
+
+1. **Generate fewer tokens.** Ask for a format, not an essay. Anthropic's guidance notes that asking for a paragraph or sentence count works better than asking for a word count, and that `max_tokens` is a blunt hard stop best suited to answers that come first ([Anthropic, Reducing latency](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency)). For structured output, shorter JSON keys and no restated input help more than prompt trimming.
+2. **Watch hidden output.** Reasoning or "thinking" tokens are output tokens too. A reasoning model that writes 2,000 hidden tokens before a 50-token answer pays decode time for 2,050. Use reasoning where the task needs it and a low effort setting where it does not.
+3. **Then shorten or cache the input.** Long prompts still raise TTFT. Prompt caching attacks this directly by skipping prefill for a repeated prefix: Anthropic's benchmarks show TTFT for a 100,000-token cached prompt falling from 11.5 s to 2.4 s, and a 10-turn conversation with a long system prompt from about 10 s to about 2.5 s ([Anthropic, Prompt caching with Claude](https://claude.com/resources/articles/prompt-caching)). How to keep that cache hit rate high in agent loops is in my [prompt caching post](/blog/prompt-caching-for-agents).
+
+Context reduction beyond caching is a retrieval question: send the five chunks that answer the question, not the twenty that might. Smaller context lowers TTFT and cost, and as the [context architecture post](/blog/context-knowledge-architecture) showed, it often raises quality too.
+
+## How much does streaming help, and where does it break?
+
+Streaming does not make generation faster. It changes when the user starts reading: the first visible text moves from "after the last token" to "after the first token", which in the budget above is the difference between 10.5 s and about 1.4 s. Anthropic describes it as improving "the perceived responsiveness" of the application ([Anthropic, Reducing latency](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency)). Once decode is faster than reading speed, a faster TPOT barely changes the experience; DistServe's authors note TPOT matters for chat only until output outpaces human reading at about 250 words per minute ([Zhong et al., DistServe](https://arxiv.org/abs/2401.09670)).
+
+Streaming breaks in three predictable places:
+
+- **Output guardrails.** If the whole answer must pass a check before display, you are back to waiting for the last token. Check buffered units instead (a sentence or a paragraph), and keep a way to retract or replace a streamed chunk that fails. OpenAI's guide makes the same point: if you check output first, "buffer enough text to perform that check".
+- **Structured output.** A JSON object is useless to a UI until it parses. Stream the human-readable field first, or use a parser that emits partial objects.
+- **Hidden multi-step work.** An agent that plans, calls three tools and then answers has a long gap before any answer token. Stream progress events ("checking your order", "reading the returns policy") so the wait is visible and honest.
+
+## What work can run in parallel?
+
+Draw the dependency graph of one request and look for steps that do not need each other's output. In most RAG and copilot designs, the input guardrail, retrieval, user-profile lookup and business-API calls all depend only on the user's message, so they can start together. The cost becomes the slowest branch, not the sum.
+
+```python
+import asyncio
+
+async def answer(question: str, user_id: str):
+    # Independent: all three only need the user's message.
+    verdict, chunks, order = await asyncio.gather(
+        input_guardrail(question),          # ~200 ms
+        retrieve(question, top_k=5),        # ~300 ms
+        orders_api.latest(user_id),         # ~250 ms
+    )
+    if verdict.blocked:
+        return refusal(verdict)
+    # Dependent: needs all three results, so it starts after them.
+    async for sentence in stream_answer(question, chunks, order):
+        if await output_guardrail(sentence):   # per sentence, not per answer
+            yield sentence
+```
+
+Three more parallel patterns are worth knowing:
+
+- **Parallel tool calls in agents.** Let the model request several independent tools in one turn and execute them concurrently. The LLMCompiler paper plans function calls as a dependency graph and runs them in parallel, reporting "latency speedup of up to 3.7x" and up to 6.7x cost savings compared with ReAct-style one-call-at-a-time execution ([Kim et al., LLMCompiler](https://arxiv.org/abs/2312.04511)).
+- **Speculative work.** Start the likely next step before you are sure it is needed, for example retrieving while a router decides whether retrieval is needed, and discard it if not. You trade some wasted compute for latency.
+- **Hedged requests for tail latency.** If a backend is slow at p99, send a second copy of a slow request after a short delay and take whichever returns first. Dean and Barroso report this cut a BigTable benchmark's 99.9th-percentile latency from 1,800 ms to 74 ms while sending only about 2% more requests ([The Tail at Scale](https://research.google/pubs/pub40801/)). Use it for idempotent reads such as retrieval, never for model calls that trigger actions, and remember each hedged LLM call is paid for.
+
+## When will a smaller model do?
+
+Model size sets TPOT, because every decode step reads all the active weights. A smaller model with the same output length finishes sooner. Anthropic's latency guide puts model choice first and recommends its smallest current model at a low effort setting for time-sensitive tasks ([Anthropic, Reducing latency](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency)).
+
+The question is which steps can use one without losing quality, and the answer comes from evals, not intuition. Good candidates are the narrow steps around the main answer: intent classification, query rewriting, extracting fields to a schema, guardrail classifiers and summarising tool output before it goes back into an agent's context. The final user-facing answer on a hard task is usually the last thing to downgrade. The routing and cascade mechanics, including how to escalate when the small model is not good enough, are in the [gateway post](/blog/llm-gateway-model-routing).
+
+Also ask whether the step needs a model at all. OpenAI's guide lists "don't default to an LLM" as a principle: if order status comes from an API, render it with code ([OpenAI, Latency optimization](https://developers.openai.com/api/docs/guides/latency-optimization)). Deterministic code is the fastest model you have.
+
+<Figure
+  src="/blog/llm-latency-optimization/serving-throughput.svg"
+  alt="Diagram of one LLM inference server. Requests enter a queue, then a prefill phase processes the whole prompt in parallel and is compute-bound, then a decode phase emits one token per step and is memory-bandwidth-bound. Below, a chart of batch size against throughput and per-request latency shows the Databricks measurement that moving to batch size 64 raised throughput 14x but latency 4x. A panel lists serving techniques with published results: continuous batching (10 to 20x throughput over dynamic batching, Databricks), PagedAttention in vLLM (2 to 4x throughput at the same latency), chunked prefill in Sarathi-Serve (up to 2.6x to 5.6x serving capacity under latency targets), and prefill-decode disaggregation in DistServe (up to 7.4x more requests within latency targets)."
+  caption="Inside the server, latency and throughput trade off through batching. Modern schedulers move the curve; they do not remove the trade-off."
+/>
+
+## How do throughput and utilisation change at scale?
+
+Everything so far is about one request. When a client moves from a pilot to thousands of users, a second question appears: how many requests per second can the fleet serve while still meeting the latency budget?
+
+**Batching is the lever, and it cuts both ways.** Decode is memory-bound, so a GPU that serves one request at a time mostly waits on memory. Serving many requests in one batch reuses each weight read across all of them. Databricks measured that going to batch size 64 increased throughput 14x while latency per request rose 4x ([Databricks](https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices)). They also define a useful health metric, **model bandwidth utilisation (MBU)**: achieved memory bandwidth over peak. Their example is a 7B model at 16-bit precision with a 14 ms TPOT on hardware with 2 TB/s peak bandwidth, which works out to about 50% MBU.
+
+Modern inference servers push the throughput-latency curve outward:
+
+| Technique | What it changes | Published result |
+|---|---|---|
+| Continuous batching | Adds and removes sequences every iteration instead of waiting for a whole batch to finish | 10-20x better throughput than dynamic batching ([Databricks](https://www.databricks.com/blog/llm-inference-performance-engineering-best-practices)) |
+| PagedAttention (vLLM) | Stores the KV cache in fixed-size blocks, removing fragmentation so more requests fit in memory | 2-4x throughput at the same latency vs FasterTransformer and Orca ([Kwon et al.](https://arxiv.org/abs/2309.06180)) |
+| Chunked prefill (Sarathi-Serve) | Splits long prompts into chunks so they do not stall decoding requests in the same batch | 2.6x serving capacity for Mistral-7B on one A100, up to 3.7x for Yi-34B, up to 5.6x for Falcon-180B vs vLLM, under tail-latency targets ([Agrawal et al.](https://arxiv.org/abs/2403.02310)) |
+| Prefill-decode disaggregation (DistServe) | Runs prefill and decode on separate GPUs so a new prompt never slows other users' tokens | 7.4x more requests or 12.6x tighter latency targets than prior systems ([Zhong et al.](https://arxiv.org/abs/2401.09670)) |
+| Speculative decoding | A cheap draft proposes several tokens; the big model verifies them in one pass | Faster at low load, can slow a busy server (see my [speculative decoding post](/blog/speculative-decoding-under-load)) |
+
+The reason chunked prefill and disaggregation exist is interference: DistServe's authors found that "adding a single prefill job to a batch of decoding requests significantly slows down both processes". That is why one user pasting a long document can make everyone else's stream stutter on a naively configured server.
+
+The metric that ties this together is **goodput**: the highest request rate the system can serve while a target share of requests (DistServe uses 90%) meets both its TTFT and TPOT objectives ([DistServe](https://arxiv.org/abs/2401.09670)). Raw tokens per second can always be raised with bigger batches; goodput only rises if users still get the latency you promised.
+
+To size capacity, use Little's law: concurrent requests in flight = arrival rate × time each request spends in the system. A copilot receiving 20 requests per second with a 5 s average end-to-end time has about 100 streams open at once. That number, not requests per second alone, is what your provider's concurrency limits, your gateway's connection pool and your self-hosted batch sizes must hold. On hosted APIs you cannot tune batching, but you choose the throughput tier: for work with no user waiting, Anthropic's Message Batches API charges 50% of standard prices, with most batches completing within an hour and a 24-hour limit ([Anthropic, Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing)). Moving nightly extraction and eval runs to a batch tier also frees real-time rate limits for interactive users.
+
+## What I would do
+
+On a client engagement where "the AI is slow", this is the order I work in:
+
+1. **Trace before tuning.** Put one span per component on every request (gateway, guardrails, retrieval, each tool, each model call with TTFT, output tokens and cache-hit tokens). Most teams find the slow part is not where they assumed. The gateway from the [routing post](/blog/llm-gateway-model-routing) is the natural place to record model-call timings.
+2. **Agree the budget in user terms.** First visible text and complete answer, at p95, per feature. Background jobs get deadlines, not latency targets, and move to batch tiers.
+3. **Cut sequential model calls.** Merge routing or rewriting into the main call, replace it with code, or run it in parallel. Removing one call usually beats any serving optimisation.
+4. **Cut output tokens.** Format instructions, sentence limits, compact JSON, and reasoning effort matched to the task.
+5. **Parallelise and stream.** Run independent I/O together, allow parallel tool calls, stream answers and progress, and check output per sentence.
+6. **Cache the stable prefix.** Order the prompt so system instructions and tool definitions come first and never change mid-session.
+7. **Only then touch models and hardware.** Smaller models for narrow steps, proven on evals; for self-hosted models, continuous batching, chunked prefill and a goodput-based capacity plan.
+
+One trade-off I flag early: guardrails sit on the critical path. A security check that adds 300 ms to every agent step adds 3 s to a 10-step task. Run cheap checks inline, run expensive ones in parallel with the work they guard, and reserve blocking checks for actions that can cause harm. That runtime check on agent actions is the problem I built [AgentOverwatch](/projects/agentoverwatch) around.
+
+The next post in this series covers caching architecture in full: the four kinds of cache in an AI system, what is safe to cache, and how to measure whether a cache is paying for itself.
