@@ -1,0 +1,169 @@
+---
+title: "LLM caching architecture: four caches and what is safe to cache"
+description: "How to design caching for LLM apps: exact-response, prompt, retrieval and semantic caches, safe cache keys, semantic thresholds, freshness and hit rate."
+date: "2026-12-21"
+topic: "ai-system-design"
+featured: false
+keywords: ["LLM caching architecture", "semantic caching", "semantic cache threshold", "prompt caching", "KV cache", "exact match cache LLM", "retrieval cache", "embedding cache", "cache invalidation LLM", "cache hit rate", "RAG caching", "AI system design", "LLM cost optimization"]
+tldr: "An LLM system has four caches: an exact-response cache keyed on the full request, a prompt or KV prefix cache that skips prefill for a repeated prefix, retrieval caches for embeddings and search results, and a semantic cache that returns a stored answer for a similar question. They differ in what a wrong hit costs: the prompt cache can never return a wrong answer, while exact and semantic caches can return stale, wrongly scoped or plainly wrong ones. Put tenant, permissions, model, prompt version and index version in every key, use semantic caching only where similar questions truly share one answer, and measure hit rate, savings and wrong-hit rate per layer."
+faq:
+  - q: "What are the four caches in an LLM application?"
+    a: "Exact-response caching (same request, same stored answer), prompt or context caching (the provider or inference server reuses the computed KV state of a repeated prompt prefix), retrieval caching (query embeddings, chunk embeddings and search results) and semantic caching (an embedding lookup returns the answer to a sufficiently similar earlier question). They sit at different points of the request path and carry very different risks."
+  - q: "Is semantic caching safe for LLM apps?"
+    a: "Only for narrow cases where different phrasings really should get the same answer, such as public FAQs. A static similarity threshold gives no error guarantee: the vCache paper measured GPTCache at a 0.99 threshold still returning wrong cached answers 1.7% of the time over 150,000 queries. Scope the lookup by tenant and permissions, check entities such as order numbers exactly, and audit a sample of hits."
+  - q: "Can prompt caching return a stale or wrong answer?"
+    a: "No. Prompt caching reuses the attention keys and values computed for an identical prefix, and the model still generates a fresh answer, so output is the same as without the cache. The risks are cost (writes cost more than normal input on Claude) and, on shared infrastructure, timing side channels, which is why providers isolate caches per organization and vLLM supports a per-request cache_salt."
+  - q: "How do you measure LLM cache hit rate?"
+    a: "Measure it per layer. For exact and semantic caches, count hits divided by lookups, and the money and latency saved per hit. For prompt caching, use token-weighted hit rate: cached input tokens divided by total input tokens, from fields like cache_read_input_tokens on Claude or cached_tokens on OpenAI. Add a sampled wrong-hit rate for any cache that returns answers."
+  - q: "How do I invalidate cached LLM responses when documents change?"
+    a: "Put an index or corpus version in the cache key and bump it when ingestion changes the documents, so old entries stop matching and age out. Add a TTL per data class (minutes for prices or stock, days for static policy), jitter the TTLs so entries do not expire together, and keep an admin path to delete specific entries."
+---
+
+A support copilot goes live, the bill is higher than planned, and someone suggests "just add a cache". Two weeks later a customer is told the old refund policy, because the cached answer outlived the document it came from. **An LLM system does not have one cache, it has four: exact-response, prompt (KV prefix), retrieval and semantic. Each skips a different amount of work, and each fails differently when it is wrong.** Caching works when you decide, per layer, what is safe to reuse, what goes in the key, when it expires and how you will know it is helping.
+
+This is the fifth post in my AI system design series. The [framework post](/blog/ai-system-design-framework) set the quality, latency and cost trade-off, the [context architecture post](/blog/context-knowledge-architecture) covered where knowledge lives, the [gateway post](/blog/llm-gateway-model-routing) covered routing, and the [latency post](/blog/llm-latency-optimization) covered where the seconds go. Caching touches all four, so this post is about architecture rather than one provider feature. For the mechanics of keeping a prompt cache warm in agent loops, see my earlier [prompt caching post](/blog/prompt-caching-for-agents).
+
+## What are the four caches in an AI system?
+
+The AI Engineering roadmap's system design module lists them as exact-response, prompt or context, retrieval and semantic caching ([AI Engineering Roadmap, Level 9](https://ai-engineer-roadmap-2026.vercel.app/level/9)). The useful way to compare them is by what a hit returns and what a wrong hit costs.
+
+| Cache | Key | A hit skips | What it returns | Worst case on a wrong hit |
+|---|---|---|---|---|
+| Exact-response | Hash of the full normalised request plus model, parameters and scope | The whole pipeline | A stored final answer | Stale or wrongly scoped answer |
+| Prompt / KV prefix | Exact token prefix (tools, system prompt, history) | Prefill for the prefix | Computed attention state, not text | None for output; cost or side-channel risk |
+| Retrieval | Query text, embedding model, filters, permissions, index version | Embedding, search, reranking | Chunks or vectors | Stale or unauthorised context |
+| Semantic | Embedding of the query, nearest neighbour above a threshold | The whole pipeline | Another question's answer | A confident wrong answer |
+
+The prompt cache is the odd one out. It stores **KV state**: the attention keys and values the model computed for each prompt token during **prefill**, the pass that reads the prompt before generating. The answer is still generated fresh, so a prompt cache hit gives the same output as a miss, only faster and cheaper. The other three hand back something produced for a different request, which is where correctness risk enters.
+
+<Figure
+  src="/blog/llm-caching-architecture/four-caches.svg"
+  alt="A request path with four caches. The user request first checks an exact-response cache keyed on a hash of normalised prompt, model, parameters, prompt version and scope; a hit returns the stored answer. On a miss, a semantic cache embeds the query, searches nearest neighbours filtered by scope and accepts a match above a threshold; a hit returns a neighbour's answer, which can be wrong. On a miss, retrieval caches reuse query embeddings, search results keyed by query, filters, ACL scope and index version, and chunk embeddings from ingestion. The assembled prompt then hits the provider's KV prefix cache, where an identical prefix of tools, system prompt and history skips prefill. A side bar shows the risk of a wrong hit falling from high for answer caches to none for the prefix cache."
+  caption="The four caches in request order. The higher a cache sits, the more work a hit saves, and the more damage a wrong hit does."
+/>
+
+## What is safe to cache, and what has to go in the key?
+
+A response is safe to reuse when four things hold: the same input should always get the same answer, the answer does not depend on who is asking beyond what is in the key, the answer does not depend on data that changed since it was stored, and producing it had no side effects. Anything that fails one of those either stays out of the cache or carries the missing factor in its key.
+
+In practice that rules out:
+
+- **Answers that depend on live state.** Order status, account balances, stock levels. Cache the static parts (policy text, product specs) and fetch the live part every time.
+- **Tool calls that write.** Never cache an agent action such as issuing a refund or sending an email. A cached "done" for an action that did not run is worse than a slow call.
+- **Personal data, unless the cache is scoped to that person.** AWS's caching guidance says to "make sure that neither cached queries nor responses contain personally identifiable information" ([AWS Database Blog, Optimize LLM response costs and latency with effective caching](https://aws.amazon.com/blogs/database/optimize-llm-response-costs-and-latency-with-effective-caching/)).
+- **High-temperature creative output** where users expect variety.
+
+Most caching bugs I see in LLM systems are key bugs: something that changes the answer is missing from the key. The rule is that the key contains everything the answer depends on. For an exact-response cache that is the normalised prompt, the model and its version, sampling parameters, the system prompt version, the tenant and the permission scope of the user, and the version of any index the answer was grounded in.
+
+```python
+import hashlib, json, unicodedata
+
+def normalise(text: str) -> str:
+    # Conservative: Unicode NFC, trim, collapse whitespace. Do not lowercase
+    # or strip punctuation unless evals show it is safe for your domain.
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+def response_cache_key(req, user) -> str:
+    material = {
+        "q": normalise(req.query),
+        "model": req.model,                 # e.g. "claude-sonnet-5-5"
+        "params": {"temperature": req.temperature, "max_tokens": req.max_tokens},
+        "prompt_version": req.prompt_version,   # bump on any system prompt change
+        "tenant": user.tenant_id,
+        "acl": sorted(user.group_ids),          # permission scope, not user id
+        "index_version": req.index_version,     # bump when the corpus changes
+        "locale": req.locale,
+    }
+    blob = json.dumps(material, sort_keys=True).encode()
+    return "resp:v1:" + hashlib.sha256(blob).hexdigest()
+```
+
+Keying on the permission scope rather than the user ID is a deliberate choice: two people in the same groups can share an answer, but someone who cannot see the HR folder never receives an answer that was grounded in it. The same access-control rule from the [context architecture post](/blog/context-knowledge-architecture) applies to every cache that stores answers or chunks.
+
+## How does semantic caching work, and when does it go wrong?
+
+A **semantic cache** embeds each incoming query, searches a vector index of earlier queries, and if the nearest one is more similar than a threshold, returns that query's stored answer. Its appeal is clear: "how do I reset my password" and "forgot password, what do I do" share one answer, and an exact cache would miss the second.
+
+The numbers are attractive. In an AWS benchmark on 63,796 Chatbot Arena queries and paraphrases with Titan Text Embeddings V2 and Claude 3 Haiku, a 0.80 threshold produced an 87.6% hit ratio, cut daily cost by 84.6% and average latency from 4.35 s to 0.60 s ([Amazon ElastiCache, semantic caching impact and benchmarks](https://docs.amazonaws.cn/en_us/AmazonElastiCache/latest/dg/semantic-caching-benchmarks.html)). Portkey, which runs a semantic cache in its gateway, reported a hit rate of about 20% in early tests on Q&A and RAG traffic, ranging from 18% to 60% in RAG use cases, with users rating 99% of hits accurate, using a threshold of over 95% similarity ([Portkey, Reducing LLM costs and latency with semantic cache](https://portkey.ai/blog/reducing-llm-costs-and-latency-semantic-cache/)).
+
+<Figure
+  src="/blog/llm-caching-architecture/semantic-threshold.svg"
+  alt="Line chart of an AWS semantic caching benchmark. As the similarity threshold drops from 0.99 to 0.95, 0.90, 0.80, 0.75 and 0.50, hit ratio rises from 23.5% to 56.0%, 74.5%, 87.6%, 90.3% and 94.3%, while answer accuracy stays near 92% (92.1%, 92.6%, 92.3%, 91.8%, 91.2%) before dropping to 87.5% at 0.50. Average latency falls from 3.60 seconds to 0.46 seconds against a 4.35 second no-cache baseline."
+  caption="Hit rate is very sensitive to the threshold; accuracy on this paraphrase-heavy benchmark is not, until it is. Your traffic will have a different curve, so measure it."
+/>
+
+Read those numbers with care. The AWS dataset is built from paraphrases, the traffic semantic caching is best at. The harder problem is that similarity scores for correct and incorrect hits overlap. The vCache paper (ICLR 2026) showed that the similarity distributions of correct and incorrect cache hits are "highly overlapping", so no single static threshold separates them. GPTCache, the most common open-source semantic cache, at a 0.99 threshold still had a 1.7% error rate after 150,000 samples, and its error rate rose as the sample grew. vCache instead learns a threshold per cached entry against a user-set maximum error rate and reported up to 12.5x higher hit rates and 26x lower error rates than static-threshold baselines ([Schroeder et al., vCache: Verified Semantic Prompt Caching](https://arxiv.org/html/2502.03771v5)).
+
+Embeddings are also weak at exactly the details that change answers in business systems. "Refund status for order 48213" and "refund status for order 48231" embed almost identically. "Can I take ibuprofen with warfarin" and "can I take paracetamol with warfarin" are close in vector space and far apart clinically. Portkey's threshold guide gives the same warning for medical and legal domains, where "small wording differences can change the meaning entirely" ([Portkey, Semantic caching thresholds and why they matter](https://portkey.ai/blog/semantic-caching-thresholds/)).
+
+So I use semantic caching only where all of these are true:
+
+1. **The answer space is small and public.** FAQ-style questions, product documentation, first-turn questions on a help widget.
+2. **The lookup is filtered by scope** (tenant, locale, product, permission group) before similarity is computed, so a match can only come from the same context.
+3. **Entities are checked exactly.** Extract IDs, numbers, dates, drug names and product SKUs from both queries; any mismatch is a miss regardless of similarity.
+4. **Multi-turn follow-ups are excluded.** "What about the blue one?" means nothing without its history; cache only self-contained questions.
+5. **Hits are audited.** A sample of hits goes to a judge (human or a model with the original question and cached answer) and the wrong-hit rate is a tracked metric.
+
+## How should prompt and context caching fit the architecture?
+
+The prompt cache lives in the provider or in your inference server, and you influence it only through prompt layout. On Claude, cache prefixes are built in the order tools, system, then messages, and "changes at each level invalidate that level and all subsequent levels". A 5-minute cache write costs 1.25x the base input price, a 1-hour write 2x, and a cache read 0.1x, with lower read multipliers on some newer models ([Anthropic, Prompt caching docs](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). The arithmetic is simple: two uses of the same prefix without caching cost 2.0x; with a 5-minute cache they cost 1.25x + 0.1x = 1.35x, so caching pays from the first reuse. OpenAI applies caching automatically on long prompts and discounts cached input tokens by up to 95% ([OpenAI, Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)).
+
+The architectural rules are about layout: stable content first (tool definitions, system prompt, few-shot examples, long reference documents), volatile content last (timestamps, user query, retrieved chunks that change per request). A timestamp in the system prompt silently turns every request into a cache miss. The agent-specific failure modes are covered in the [prompt caching post](/blog/prompt-caching-for-agents).
+
+The same idea works one layer down for RAG. RAGCache caches the KV state of frequently retrieved documents across requests and reported up to 4x lower time to first token and 2.1x higher throughput than vLLM with Faiss ([Jin et al., RAGCache](https://arxiv.org/abs/2404.12457v2)).
+
+Prompt caches cannot return wrong answers, but they can leak. A cached prefix is processed faster, so response time reveals whether someone else recently sent the same prefix. An audit of 17 API providers in 2024 detected prompt caching at 8 and cache sharing across organizations at 7, which would let one customer detect another's prompts by timing; at least five providers changed their systems after disclosure ([Gu et al., Auditing Prompt Caching in Language Model APIs](https://arxiv.org/html/2502.07776v2)). Anthropic now documents that "different organizations never share caches", with additional workspace isolation on its own API. If you self-host and serve multiple tenants from one vLLM server, its automatic prefix cache is shared by default; vLLM supports a per-request `cache_salt` that is "injected into the hash of the first block" so only requests with the same salt reuse KV blocks ([vLLM, prefix caching design](https://github.com/vllm-project/vllm/blob/main/docs/design/prefix_caching.md)). Set the salt to the tenant ID.
+
+## What does a retrieval cache store, and how is it invalidated?
+
+Retrieval caching is three caches that are easy to conflate:
+
+| Cache | Key | Saves | Invalidate when |
+|---|---|---|---|
+| Chunk-embedding cache (ingestion) | Hash of chunk text + embedding model | Re-embedding unchanged chunks on every re-index | Embedding model changes |
+| Query-embedding cache | Hash of normalised query + embedding model | One embedding call per repeated query | Embedding model changes |
+| Retrieval-result cache | Query, filters, permission scope, index version | Search and reranking | Index version changes or TTL |
+
+The chunk-embedding cache is the quiet cost saver. A nightly re-index of a 2-million-chunk corpus where 1% of documents changed should embed about 20,000 chunks, not 2 million. Content-hash keys make that automatic. Note that framework defaults may not cache what you expect: LangChain's `CacheBackedEmbeddings` caches document embeddings but "by default, this method does not cache queries" until you enable it ([LangChain reference, CacheBackedEmbeddings](https://reference.langchain.com/python/langchain-classic/embeddings/cache/CacheBackedEmbeddings)).
+
+The result cache is where freshness bites. The clean pattern is an **index version**: a counter or ingestion timestamp that the pipeline bumps whenever documents are added, changed or deleted, and that is part of every result-cache and response-cache key. Old entries stop matching the moment new data lands and age out through TTL. This is much simpler than finding and deleting every entry that touched a changed document.
+
+## How do you trade freshness against latency and cost?
+
+Every cache serves some data that is older than the source. The question is how old each kind of data is allowed to be, and that is a product decision, not an infrastructure default. I set it per data class:
+
+| Data class | Example | Strategy |
+|---|---|---|
+| Live state | Order status, balances, stock | Do not cache answers; fetch live, cache only static parts |
+| Fast-changing reference | Prices, schedules, on-call rota | TTL of minutes, event-driven invalidation on change |
+| Slow-changing reference | Policies, product docs | Index version in key, TTL of hours to days |
+| Static | Glossaries, historical documents | Long TTL, invalidate on re-ingestion |
+
+AWS's guidance matches this: rapidly changing data "might warrant TTLs of only a few minutes" while static reference data can be cached for days, and it recommends adding "randomly generated time jitter to your TTLs" so many entries do not expire together and send a burst of traffic to the model ([AWS, Optimize LLM response costs and latency with effective caching](https://aws.amazon.com/blogs/database/optimize-llm-response-costs-and-latency-with-effective-caching/)). For data where slightly stale is fine but slow is not, HTTP's stale-while-revalidate pattern carries over: serve the cached answer and refresh it in the background ([RFC 5861](https://www.rfc-editor.org/rfc/rfc5861)).
+
+Every cache also adds latency on a miss. A semantic cache costs an embedding call and a vector search on every request, hit or not. If the lookup takes 40 ms and the LLM call 4 s, the cache breaks even on latency at a 1% hit rate, which is easy. The harder break-even is quality: if a wrong hit costs a support escalation, a 2% wrong-hit rate can wipe out the savings of a 30% hit rate.
+
+## How do you measure whether caching is working?
+
+Measure per layer, because a blended "cache hit rate" hides everything useful. These are the metrics I put on the dashboard:
+
+- **Hit rate per cache**, split by route or feature. A help widget and an internal analyst tool will have very different numbers.
+- **Token-weighted prompt cache hit rate**: cached input tokens divided by total input tokens. On Claude, total input is `cache_read_input_tokens + cache_creation_input_tokens + input_tokens`; on OpenAI, cached tokens appear as `cached_tokens` in the usage details. Request-level hit rate overstates the benefit when only short prefixes hit.
+- **Money saved**, computed from the price difference, minus the cost of the cache itself (writes at 1.25x, embedding calls, vector store, memory).
+- **Latency on hit and on miss**, at p50 and p95, so you see what the lookup adds to misses.
+- **Wrong-hit rate** for any cache that returns answers, from a sampled audit. This is the metric most teams do not have and the one that decides whether a semantic cache should exist.
+- **Staleness incidents**: user reports or evals where a cached answer conflicted with the current source.
+
+Log the cache layer and key version on every request trace, next to the model call spans from the [latency post](/blog/llm-latency-optimization). When a user reports a wrong answer, the first question is whether it came from a cache, and the trace should answer it.
+
+## What I would do
+
+On a client project, I add caches in order of safety, and only after the baseline is measured:
+
+1. **Prompt layout for prefix caching first.** Stable content at the top, volatile content at the bottom, no timestamps in the system prompt, and the token-weighted hit rate on the dashboard. It cannot change answers, so there is nothing to argue about with the client's risk team.
+2. **Chunk-embedding and query-embedding caches** keyed by content hash and model. Cheap, safe, and they make re-indexing affordable.
+3. **Retrieval-result and exact-response caches** with tenant, permission scope, prompt version and index version in the key, plus a TTL per data class. Before turning on the response cache, I replay a week of logs to estimate the exact-repeat rate. If it is low, I skip it.
+4. **Semantic caching last, and only for a named list of intents** such as FAQ and how-to questions, with scope filters, exact entity checks, single-turn questions only, and a sampled wrong-hit audit from day one. In healthcare or anything clinical, I default to no semantic cache on answers at all.
+5. **Never cache actions or approvals.** An agent's tool calls that change something go through the runtime checks every time. That check on agent actions is what I built [AgentOverwatch](/projects/agentoverwatch) for, and a cache in front of it would defeat the point.
+
+Caching is an architectural decision with a correctness budget, not a free speed-up. The prefix cache is almost always worth it; the others earn their place only when the key is right, the freshness rule is written down and the hit rate, savings and wrong-hit rate are measured. Next in the series: reliability, guardrails and graceful degradation, for when the model, a tool or a provider fails anyway.

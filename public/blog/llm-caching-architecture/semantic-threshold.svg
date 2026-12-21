@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="760" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Semantic cache threshold: hit rate climbs fast, accuracy moves slowly</text>
+<text x="40" y="78" font-size="15" fill="#475569">AWS ElastiCache benchmark: 63,796 Chatbot Arena queries and paraphrases, Titan Text Embeddings V2, Claude 3 Haiku.</text>
+<text x="40" y="100" font-size="15" fill="#475569">No-cache baseline: 4.35 s average latency, $49.50 per day.</text>
+<line x1="130" y1="620.0" x2="1060" y2="620.0" stroke="#e2e8f0"/>
+<text x="118" y="625.0" font-size="13" fill="#64748b" text-anchor="end">0%</text>
+<line x1="130" y1="526.0" x2="1060" y2="526.0" stroke="#e2e8f0"/>
+<text x="118" y="531.0" font-size="13" fill="#64748b" text-anchor="end">20%</text>
+<line x1="130" y1="432.0" x2="1060" y2="432.0" stroke="#e2e8f0"/>
+<text x="118" y="437.0" font-size="13" fill="#64748b" text-anchor="end">40%</text>
+<line x1="130" y1="338.0" x2="1060" y2="338.0" stroke="#e2e8f0"/>
+<text x="118" y="343.0" font-size="13" fill="#64748b" text-anchor="end">60%</text>
+<line x1="130" y1="244.0" x2="1060" y2="244.0" stroke="#e2e8f0"/>
+<text x="118" y="249.0" font-size="13" fill="#64748b" text-anchor="end">80%</text>
+<line x1="130" y1="150.0" x2="1060" y2="150.0" stroke="#e2e8f0"/>
+<text x="118" y="155.0" font-size="13" fill="#64748b" text-anchor="end">100%</text>
+<text x="130.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.99</text>
+<text x="130.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">3.60 s avg</text>
+<text x="316.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.95</text>
+<text x="316.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">1.84 s avg</text>
+<text x="502.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.90</text>
+<text x="502.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">1.21 s avg</text>
+<text x="688.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.80</text>
+<text x="688.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">0.60 s avg</text>
+<text x="874.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.75</text>
+<text x="874.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">0.51 s avg</text>
+<text x="1060.0" y="648" font-size="14" fill="#334155" text-anchor="middle">0.50</text>
+<text x="1060.0" y="672" font-size="13" fill="#0369a1" text-anchor="middle">0.46 s avg</text>
+<text x="595.0" y="704" font-size="14" fill="#334155" text-anchor="middle">similarity threshold (stricter on the left) and average latency per query</text>
+<polyline points="130.0,509.6 316.0,356.8 502.0,269.9 688.0,208.3 874.0,195.6 1060.0,176.8" fill="none" stroke="#b45309" stroke-width="3"/>
+<circle cx="130.0" cy="509.6" r="5" fill="#b45309"/>
+<text x="164.0" y="513.5" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">23.5%</text>
+<circle cx="316.0" cy="356.8" r="5" fill="#b45309"/>
+<text x="316.0" y="378.8" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">56.0%</text>
+<circle cx="502.0" cy="269.9" r="5" fill="#b45309"/>
+<text x="502.0" y="291.9" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">74.5%</text>
+<circle cx="688.0" cy="208.3" r="5" fill="#b45309"/>
+<text x="688.0" y="230.3" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">87.6%</text>
+<circle cx="874.0" cy="195.6" r="5" fill="#b45309"/>
+<text x="874.0" y="217.6" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">90.3%</text>
+<circle cx="1060.0" cy="176.8" r="5" fill="#b45309"/>
+<text x="1060.0" y="162.8" font-size="13" font-weight="700" fill="#b45309" text-anchor="middle">94.3%</text>
+<polyline points="130.0,187.1 316.0,184.8 502.0,186.2 688.0,188.5 874.0,191.4 1060.0,208.8" fill="none" stroke="#15803d" stroke-width="3"/>
+<circle cx="130.0" cy="187.1" r="5" fill="#15803d"/>
+<text x="130.0" y="173.1" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">92.1%</text>
+<circle cx="316.0" cy="184.8" r="5" fill="#15803d"/>
+<text x="316.0" y="170.8" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">92.6%</text>
+<circle cx="502.0" cy="186.2" r="5" fill="#15803d"/>
+<text x="502.0" y="172.2" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">92.3%</text>
+<circle cx="688.0" cy="188.5" r="5" fill="#15803d"/>
+<text x="688.0" y="174.5" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">91.8%</text>
+<circle cx="874.0" cy="191.4" r="5" fill="#15803d"/>
+<text x="874.0" y="177.4" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">91.2%</text>
+<circle cx="1060.0" cy="208.8" r="5" fill="#15803d"/>
+<text x="1060.0" y="232.8" font-size="13" font-weight="700" fill="#15803d" text-anchor="middle">87.5%</text>
+<rect x="760" y="420" width="300" height="104" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+<line x1="776" y1="446" x2="806" y2="446" stroke="#b45309" stroke-width="3"/><text x="816" y="451" font-size="14" fill="#0f172a">Hit ratio</text>
+<line x1="776" y1="474" x2="806" y2="474" stroke="#15803d" stroke-width="3"/><text x="816" y="479" font-size="14" fill="#0f172a">Answer accuracy</text>
+<text x="776" y="504" font-size="13" fill="#475569">Accuracy holds to 0.75, then drops</text>
+<text x="776" y="520" font-size="13" fill="#475569">at 0.50. Your data will differ.</text>
+<text x="40" y="740" font-size="13" fill="#64748b">Source: Amazon ElastiCache documentation, "Impact and benchmarks" for semantic caching. Benchmark traffic is paraphrase-heavy by design.</text>
+</svg>
