@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" font-family="Inter, Segoe UI, Arial, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+</defs>
+<rect width="1200" height="820" fill="#ffffff"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">The four caches on one LLM request path</text>
+<text x="40" y="78" font-size="15" fill="#475569">Checked top to bottom. A hit higher up skips more work; a wrong hit higher up does more damage.</text>
+
+<!-- request -->
+<rect x="40" y="110" width="250" height="64" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="165" y="138" font-size="16" font-weight="700" fill="#0f172a" text-anchor="middle">User request</text>
+<text x="165" y="160" font-size="13" fill="#475569" text-anchor="middle">tenant, user scope, query</text>
+<line x1="290" y1="142" x2="338" y2="142" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+
+<!-- 1 exact -->
+<rect x="340" y="104" width="520" height="80" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+<text x="360" y="132" font-size="17" font-weight="700" fill="#0c4a6e">1. Exact-response cache</text>
+<text x="360" y="155" font-size="13" fill="#0f172a">key = sha256(normalised prompt, model, params, prompt version, scope)</text>
+<text x="360" y="174" font-size="13" fill="#0f172a">lookup about 1 ms in Redis or a KV store</text>
+<rect x="880" y="110" width="280" height="68" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="896" y="136" font-size="14" font-weight="700" fill="#14532d">Hit: return stored answer</text>
+<text x="896" y="158" font-size="13" fill="#14532d">skips everything below</text>
+<line x1="860" y1="144" x2="878" y2="144" stroke="#15803d" stroke-width="2" marker-end="url(#g)"/>
+<line x1="600" y1="184" x2="600" y2="222" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="612" y="208" font-size="12" fill="#475569">miss</text>
+
+<!-- 4 semantic -->
+<rect x="340" y="224" width="520" height="96" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="360" y="252" font-size="17" font-weight="700" fill="#78350f">4. Semantic cache</text>
+<text x="360" y="275" font-size="13" fill="#0f172a">embed query, nearest-neighbour search filtered by scope,</text>
+<text x="360" y="294" font-size="13" fill="#0f172a">accept if similarity is above threshold (and entities match)</text>
+<text x="360" y="312" font-size="13" fill="#0f172a">costs one embedding call plus a vector lookup on every miss</text>
+<rect x="880" y="232" width="280" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="896" y="258" font-size="14" font-weight="700" fill="#14532d">Hit: return a neighbour's answer</text>
+<text x="896" y="280" font-size="13" fill="#14532d">skips everything below,</text>
+<text x="896" y="299" font-size="13" fill="#b91c1c">can be wrong for this question</text>
+<line x1="860" y1="272" x2="878" y2="272" stroke="#15803d" stroke-width="2" marker-end="url(#g)"/>
+<line x1="600" y1="320" x2="600" y2="358" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="612" y="344" font-size="12" fill="#475569">miss</text>
+
+<!-- 3 retrieval -->
+<rect x="340" y="360" width="520" height="118" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+<text x="360" y="388" font-size="17" font-weight="700" fill="#4c1d95">3. Retrieval cache</text>
+<text x="360" y="411" font-size="13" fill="#0f172a">a) query-embedding cache: hash(query text, embedding model)</text>
+<text x="360" y="431" font-size="13" fill="#0f172a">b) result cache: hash(query, filters, ACL scope, index version)</text>
+<text x="360" y="451" font-size="13" fill="#0f172a">c) chunk-embedding cache at ingestion: hash(chunk text, model)</text>
+<text x="360" y="469" font-size="12" fill="#475569">invalidated by bumping index version when documents change</text>
+<rect x="880" y="380" width="280" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="896" y="406" font-size="14" font-weight="700" fill="#14532d">Hit: reuse chunks</text>
+<text x="896" y="428" font-size="13" fill="#14532d">skips embedding, search, rerank;</text>
+<text x="896" y="447" font-size="13" fill="#14532d">model still generates fresh</text>
+<line x1="860" y1="420" x2="878" y2="420" stroke="#15803d" stroke-width="2" marker-end="url(#g)"/>
+<line x1="600" y1="478" x2="600" y2="516" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="612" y="502" font-size="12" fill="#475569">prompt assembled</text>
+
+<!-- 2 prompt cache -->
+<rect x="340" y="518" width="520" height="150" rx="10" fill="#fce7f3" stroke="#be185d" stroke-width="2"/>
+<text x="360" y="546" font-size="17" font-weight="700" fill="#831843">2. Prompt / context (KV prefix) cache</text>
+<text x="360" y="568" font-size="13" fill="#0f172a">inside the provider or your vLLM / SGLang server</text>
+<rect x="360" y="582" width="150" height="34" rx="6" fill="#ffffff" stroke="#be185d"/>
+<text x="435" y="604" font-size="13" fill="#831843" text-anchor="middle">tools</text>
+<rect x="514" y="582" width="150" height="34" rx="6" fill="#ffffff" stroke="#be185d"/>
+<text x="589" y="604" font-size="13" fill="#831843" text-anchor="middle">system prompt</text>
+<rect x="668" y="582" width="86" height="34" rx="6" fill="#ffffff" stroke="#be185d"/>
+<text x="711" y="604" font-size="13" fill="#831843" text-anchor="middle">history</text>
+<rect x="758" y="582" width="86" height="34" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-dasharray="4 3"/>
+<text x="801" y="604" font-size="13" fill="#334155" text-anchor="middle">new turn</text>
+<text x="360" y="640" font-size="13" fill="#0f172a">identical prefix = hit (read at 0.1x price on Claude);</text>
+<text x="360" y="658" font-size="13" fill="#0f172a">any change invalidates everything after it</text>
+<rect x="880" y="548" width="280" height="90" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="896" y="574" font-size="14" font-weight="700" fill="#14532d">Hit: skip prefill of prefix</text>
+<text x="896" y="596" font-size="13" fill="#14532d">lower TTFT and input cost,</text>
+<text x="896" y="615" font-size="13" fill="#14532d">output is still generated, so</text>
+<text x="896" y="632" font-size="13" fill="#14532d">it can never be stale</text>
+<line x1="860" y1="592" x2="878" y2="592" stroke="#15803d" stroke-width="2" marker-end="url(#g)"/>
+<line x1="600" y1="668" x2="600" y2="706" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+
+<rect x="340" y="708" width="520" height="56" rx="10" fill="#0f172a"/>
+<text x="600" y="742" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">LLM generates the answer (decode)</text>
+
+<text x="40" y="250" font-size="14" font-weight="700" fill="#0f172a">Risk of a wrong hit</text>
+<rect x="40" y="262" width="24" height="420" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+<rect x="40" y="262" width="24" height="140" rx="6" fill="#fca5a5"/>
+<rect x="40" y="402" width="24" height="140" fill="#fde68a"/>
+<rect x="40" y="542" width="24" height="140" rx="6" fill="#bbf7d0"/>
+<text x="76" y="300" font-size="13" fill="#334155">answer reused:</text>
+<text x="76" y="318" font-size="13" fill="#334155">stale or wrong</text>
+<text x="76" y="336" font-size="13" fill="#334155">answer possible</text>
+<text x="76" y="450" font-size="13" fill="#334155">context reused:</text>
+<text x="76" y="468" font-size="13" fill="#334155">stale chunks or</text>
+<text x="76" y="486" font-size="13" fill="#334155">wrong ACL possible</text>
+<text x="76" y="600" font-size="13" fill="#334155">compute reused:</text>
+<text x="76" y="618" font-size="13" fill="#334155">same output as</text>
+<text x="76" y="636" font-size="13" fill="#334155">no cache</text>
+<text x="40" y="800" font-size="13" fill="#64748b">Numbering follows the roadmap list; order follows the request path. Sources: Anthropic prompt caching docs, LangChain, vLLM, AWS.</text>
+</svg>
