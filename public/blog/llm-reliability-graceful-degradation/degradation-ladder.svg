@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="880" fill="#ffffff"/>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Graceful degradation ladder for a support copilot</text>
+<text x="40" y="78" font-size="15" fill="#475569">Each rung is a pre-built, tested mode. A tripped breaker or a blown budget moves traffic down one rung, never straight to an error.</text>
+<g font-size="14">
+<rect x="40" y="110" width="700" height="80" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="60" y="140" font-size="16" font-weight="700" fill="#14532d">L0  Full service</text>
+<text x="60" y="166" fill="#14532d">Primary model, live retrieval, order tools, streamed grounded answer with citations</text>
+<rect x="80" y="210" width="660" height="80" rx="10" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.5"/>
+<text x="100" y="240" font-size="16" font-weight="700" fill="#365314">L1  Fallback model</text>
+<text x="100" y="266" fill="#365314">Second provider or smaller model, same prompt and evals passed in advance</text>
+<rect x="120" y="310" width="620" height="80" rx="10" fill="#fef9c3" stroke="#a16207" stroke-width="1.5"/>
+<text x="140" y="340" font-size="16" font-weight="700" fill="#713f12">L2  Reduced features</text>
+<text x="140" y="366" fill="#713f12">No tool calls or reranker; answer from cached policy docs only, say so</text>
+<rect x="160" y="410" width="580" height="80" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+<text x="180" y="440" font-size="16" font-weight="700" fill="#7c2d12">L3  Non-generative answer</text>
+<text x="180" y="466" fill="#7c2d12">Search results, FAQ links, last cached answer for the same question</text>
+<rect x="200" y="510" width="540" height="80" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="220" y="540" font-size="16" font-weight="700" fill="#7f1d1d">L4  Hand off or defer</text>
+<text x="220" y="566" fill="#7f1d1d">Route to a human queue, or accept the job and finish it async</text>
+</g>
+<g font-size="13" fill="#334155">
+<text x="780" y="140" font-weight="700" fill="#0f172a">Trigger to step down</text>
+<text x="780" y="246">primary breaker open, or 529/429</text>
+<text x="780" y="266">after retry budget spent</text>
+<text x="780" y="346">p95 over latency SLO, or</text>
+<text x="780" y="366">tool breaker open</text>
+<text x="780" y="446">all model routes open, or</text>
+<text x="780" y="466">output rail keeps failing</text>
+<text x="780" y="546">no safe automated answer;</text>
+<text x="780" y="566">high-risk action requested</text>
+</g>
+<line x1="760" y1="120" x2="760" y2="580" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 5"/>
+<!-- circuit breaker -->
+<text x="40" y="630" font-size="17" font-weight="700" fill="#0f172a">Circuit breaker per dependency (decides when to move down and back up)</text>
+<g transform="translate(0,30)"><rect x="60" y="670" width="220" height="90" rx="45" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="170" y="708" font-size="16" font-weight="700" fill="#14532d" text-anchor="middle">CLOSED</text>
+<text x="170" y="732" font-size="12" fill="#14532d" text-anchor="middle">calls pass, failures counted</text>
+<rect x="490" y="670" width="220" height="90" rx="45" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="600" y="708" font-size="16" font-weight="700" fill="#7f1d1d" text-anchor="middle">OPEN</text>
+<text x="600" y="732" font-size="12" fill="#7f1d1d" text-anchor="middle">fail fast, serve rung below</text>
+<rect x="920" y="670" width="220" height="90" rx="45" fill="#fef9c3" stroke="#a16207" stroke-width="1.5"/>
+<text x="1030" y="708" font-size="16" font-weight="700" fill="#713f12" text-anchor="middle">HALF-OPEN</text>
+<text x="1030" y="732" font-size="12" fill="#713f12" text-anchor="middle">a few trial calls</text>
+<line x1="280" y1="700" x2="488" y2="700" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+<text x="384" y="690" font-size="12" fill="#334155" text-anchor="middle">error rate over threshold</text>
+<line x1="710" y1="700" x2="918" y2="700" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+<text x="814" y="690" font-size="12" fill="#334155" text-anchor="middle">cool-down elapsed</text>
+<path d="M1030,760 C1030,810 600,810 600,762" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#b)"/>
+<text x="815" y="824" font-size="12" fill="#b91c1c" text-anchor="middle">trial fails: reopen</text>
+<path d="M1030,670 C1030,640 170,640 170,668" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#b)"/>
+<text x="600" y="636" font-size="12" fill="#15803d" text-anchor="middle">trials succeed: close and climb back up the ladder</text>
+</g>
+</svg>
