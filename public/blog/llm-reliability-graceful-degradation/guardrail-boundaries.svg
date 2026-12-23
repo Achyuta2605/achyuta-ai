@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="860" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Where an LLM request fails, and the control at each boundary</text>
+<text x="40" y="78" font-size="15" fill="#475569">Every arrow is a trust boundary or a network hop. Amber boxes are guardrails; red notes are the failure each one catches.</text>
+<!-- row: main path -->
+<rect x="40" y="130" width="130" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="105" y="160" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">User / caller</text>
+<text x="105" y="182" font-size="12" fill="#475569" text-anchor="middle">deadline set here</text>
+<rect x="210" y="130" width="150" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="285" y="160" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Gateway</text>
+<text x="285" y="182" font-size="12" fill="#475569" text-anchor="middle">auth, quotas, load shed</text>
+<rect x="400" y="130" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="480" y="160" font-size="15" font-weight="700" fill="#78350f" text-anchor="middle">Input rail</text>
+<text x="480" y="182" font-size="12" fill="#78350f" text-anchor="middle">injection, PII, scope</text>
+<rect x="600" y="130" width="190" height="70" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+<text x="695" y="160" font-size="15" font-weight="700" fill="#0c4a6e" text-anchor="middle">Orchestrator</text>
+<text x="695" y="182" font-size="12" fill="#0c4a6e" text-anchor="middle">retry budget, breakers</text>
+<rect x="830" y="130" width="160" height="70" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="910" y="160" font-size="15" font-weight="700" fill="#78350f" text-anchor="middle">Output rail</text>
+<text x="910" y="182" font-size="12" fill="#78350f" text-anchor="middle">schema, grounding, policy</text>
+<rect x="1030" y="130" width="130" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="1095" y="160" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Response</text>
+<text x="1095" y="182" font-size="12" fill="#475569" text-anchor="middle">or degraded reply</text>
+<line x1="170" y1="165" x2="208" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="360" y1="165" x2="398" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="560" y1="165" x2="598" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="790" y1="165" x2="828" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="990" y1="165" x2="1028" y2="165" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<!-- dependencies below orchestrator -->
+<line x1="640" y1="200" x2="230" y2="318" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="680" y1="200" x2="530" y2="318" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="715" y1="200" x2="840" y2="318" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="90" y="320" width="300" height="74" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+<text x="240" y="350" font-size="15" font-weight="700" fill="#4c1d95" text-anchor="middle">Model providers A / B</text>
+<text x="240" y="373" font-size="12" fill="#4c1d95" text-anchor="middle">timeout per attempt, fallback model</text>
+<rect x="420" y="320" width="230" height="74" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="535" y="350" font-size="15" font-weight="700" fill="#78350f" text-anchor="middle">Retrieval rail + index</text>
+<text x="535" y="373" font-size="12" fill="#78350f" text-anchor="middle">ACL filter, source allow-list</text>
+<rect x="690" y="320" width="300" height="74" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+<text x="840" y="350" font-size="15" font-weight="700" fill="#78350f" text-anchor="middle">Execution rail + tools</text>
+<text x="840" y="373" font-size="12" fill="#78350f" text-anchor="middle">arg checks, authz in the tool, idempotency key</text>
+<line x1="990" y1="357" x2="1028" y2="357" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1030" y="320" width="130" height="74" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="1095" y="350" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">Human</text>
+<text x="1095" y="373" font-size="12" fill="#14532d" text-anchor="middle">approves high risk</text>
+<!-- failure notes -->
+<text x="40" y="450" font-size="17" font-weight="700" fill="#0f172a">Failure each boundary must handle</text>
+<g font-size="13" fill="#334155">
+<rect x="40" y="468" width="350" height="170" rx="10" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.2"/>
+<text x="56" y="494" font-weight="700" fill="#b91c1c">Loud failures (you get an error)</text>
+<text x="56" y="520">429 rate limit, 529 overloaded, 5xx</text>
+<text x="56" y="544">timeout before first token</text>
+<text x="56" y="568">stream dies mid-answer after a 200</text>
+<text x="56" y="592">tool API down or slow</text>
+<text x="56" y="616">Control: deadline, retry budget, breaker</text>
+<rect x="420" y="468" width="350" height="170" rx="10" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.2"/>
+<text x="436" y="494" font-weight="700" fill="#b91c1c">Silent failures (HTTP 200, wrong)</text>
+<text x="436" y="520">invalid JSON or wrong schema</text>
+<text x="436" y="544">ungrounded or invented policy</text>
+<text x="436" y="568">quality regression after a deploy</text>
+<text x="436" y="592">fallback model is quietly worse</text>
+<text x="436" y="616">Control: output rail, evals, canaries</text>
+<rect x="800" y="468" width="360" height="170" rx="10" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.2"/>
+<text x="816" y="494" font-weight="700" fill="#b91c1c">Harmful actions (side effects)</text>
+<text x="816" y="520">injected instruction calls a tool</text>
+<text x="816" y="544">retry repeats a refund or email</text>
+<text x="816" y="568">agent writes to production data</text>
+<text x="816" y="592">over-broad credentials</text>
+<text x="816" y="616">Control: authz in tool, approval, undo</text>
+</g>
+<rect x="40" y="670" width="1120" height="150" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+<text x="60" y="700" font-size="15" font-weight="700" fill="#0f172a">Rules of thumb</text>
+<text x="60" y="728" font-size="14" fill="#334155">1. One deadline, set at the edge, propagated to every hop. Retry at one layer only, with a budget.</text>
+<text x="60" y="754" font-size="14" fill="#334155">2. Guardrails sit where data crosses a boundary: user to model, documents to model, model to tool, model to user.</text>
+<text x="60" y="780" font-size="14" fill="#334155">3. The tool, not the model, decides whether an action is allowed. Side-effecting calls carry an idempotency key.</text>
+<text x="60" y="806" font-size="14" fill="#334155">4. Every box has a defined degraded answer, so a failure becomes a smaller feature, not an error page.</text>
+</svg>

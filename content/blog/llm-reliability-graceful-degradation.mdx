@@ -1,0 +1,171 @@
+---
+title: "LLM reliability: timeouts, guardrails and graceful degradation"
+description: "How to make LLM apps reliable: deadlines, retry budgets, circuit breakers, guardrails at each boundary, degradation ladders, human approval and quality SLOs."
+date: "2026-12-23"
+topic: "ai-system-design"
+featured: false
+keywords: ["LLM reliability", "AI system reliability", "graceful degradation", "LLM guardrails", "circuit breaker LLM", "retry budget", "LLM fallback", "LLM timeouts", "human in the loop approval", "excessive agency", "AI SLO", "error budget", "AI system design", "LLM rate limit 429 529"]
+tldr: "A reliable LLM system plans for three kinds of failure: loud ones (429s, overloads, timeouts, dropped streams), silent ones (a 200 response that is wrong, malformed or ungrounded) and harmful ones (a side-effecting action that should not have run). Handle loud failures with one propagated deadline, retries at a single layer under a budget, and circuit breakers. Put guardrails where data crosses a boundary and enforce permissions inside tools, not in the prompt. Pre-build a degradation ladder so failures shrink the feature instead of breaking it, require human approval for high-impact actions, and write SLOs that cover quality as well as uptime."
+faq:
+  - q: "How should I retry LLM API errors?"
+    a: "Retry only transient errors such as 429 rate limits, 529 overloaded and 5xx responses, use exponential backoff with jitter, and honour any retry-after header. Retry at one layer only, because retries multiply: Google's SRE book shows three layers each making 4 attempts turning one user action into 64 database attempts. Cap retries with a budget, and never retry a side-effecting call unless it carries an idempotency key."
+  - q: "What is graceful degradation in an AI application?"
+    a: "It means a failing dependency makes the feature smaller instead of making it fail. A support copilot might step down from its primary model to a tested fallback model, then to answers from cached documents without tool calls, then to plain search results, and finally to a human queue. Each step is built and tested before it is needed, and the user is told when they are getting a reduced answer."
+  - q: "Where should guardrails go in an LLM system?"
+    a: "At every boundary where data crosses into or out of the model: user input before the model, retrieved documents before they enter the context, tool calls and arguments before they execute, and model output before it reaches the user. NVIDIA NeMo Guardrails names these input, retrieval, dialog, execution and output rails. Permission checks belong in the downstream system itself, which OWASP calls complete mediation."
+  - q: "Which AI agent actions need human approval?"
+    a: "Actions that are hard to undo or that reach outside the system: payments and refunds above a threshold, deleting or overwriting data, sending messages to customers, changing permissions and running shell commands in production. OWASP's Excessive Agency guidance says to require a human to approve high-impact actions, and agent SDKs such as OpenAI's support pausing a run for approval and resuming it later."
+  - q: "What SLOs should an LLM feature have?"
+    a: "At least four: availability (share of requests that return a usable answer, degraded answers included), latency (p95 time to first token and to full answer), quality (share of sampled answers passing automated or human grading), and safety (guardrail block rate and false-block rate). Each SLO gives an error budget, 100% minus the target, that tells you when to stop shipping changes and fix reliability."
+---
+
+The demo worked because nothing failed. Production is the opposite: providers return 429s at peak, streams drop halfway through a sentence, a tool API times out, a model upgrade quietly changes the output format, and an agent tries to do something it was never meant to do. **A reliable LLM system is one where each of those failures has a designed outcome: a retry under a budget, a fallback, a smaller answer, a blocked action or a person in the loop, instead of an error page or a wrong answer delivered with confidence.**
+
+This is the sixth post in my AI system design series. The [gateway and routing post](/blog/llm-gateway-model-routing) covered provider fallbacks, the [latency post](/blog/llm-latency-optimization) covered where the seconds go, and the [prompt caching post](/blog/prompt-caching-for-agents) covered what can be reused. This one is about what happens when things go wrong, and how a forward deployed engineer designs for it before the client's first incident.
+
+## What can fail in an LLM system?
+
+Classic reliability engineering assumes a failed call tells you it failed. LLM systems break that assumption, so I sort failures into three groups before designing anything:
+
+| Failure type | Examples | How you notice | Main controls |
+|---|---|---|---|
+| **Loud** | 429 rate limit, 529 overloaded, 5xx, timeout, stream error after a 200 | Error code or exception | Deadlines, retry budget, circuit breakers, fallbacks |
+| **Silent** | Invalid JSON, wrong schema, ungrounded claim, quality drop after a provider change | Only by checking the output | Output validation, grounding checks, evals, canaries |
+| **Harmful** | Injected instruction triggers a tool, retry repeats a refund, agent writes to production | Often after the damage | Authorization in the tool, idempotency, human approval, undo |
+
+Loud failures are well documented. Anthropic's API, for example, returns `429 rate_limit_error`, `500 api_error`, `504 timeout_error` and `529 overloaded_error`, which "can occur when the API experiences high traffic across all users". It also warns that with streaming "an error can occur after the API returns a 200 response", so a 200 status does not mean the answer arrived ([Anthropic, API errors](https://docs.claude.com/en/api/errors)).
+
+Silent failures are the dangerous group, because dashboards stay green. Anthropic's own postmortem of August and September 2025 is the clearest public example: three infrastructure bugs degraded response quality, one of them a routing error that hit 16% of Sonnet 4 requests in the worst hour, and "the evaluations we ran simply didn't capture the degradation users were reporting" ([Anthropic, A postmortem of three recent issues](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)). If a model provider with its own evaluation suite can miss a quality regression for weeks, your application needs its own quality signal.
+
+Harmful failures have real costs. In *Moffatt v. Air Canada* (2024 BCCRT 149), the airline's chatbot told a customer they could apply for a bereavement fare refund "within 90 days of the date your ticket was issued", which contradicted the airline's actual policy. Air Canada argued, in the tribunal's words, that the chatbot was effectively "a separate legal entity"; the tribunal called this "a remarkable submission" and ordered the airline to pay $812.02 ([Civil Resolution Tribunal decision](https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do)). The amount was small. The precedent, that you own what your bot says, is not.
+
+<Figure
+  src="/blog/llm-reliability-graceful-degradation/guardrail-boundaries.svg"
+  alt="Architecture diagram of an LLM request path: user, gateway, input rail, orchestrator, output rail, response. Below the orchestrator are model providers A and B with per-attempt timeouts and a fallback model, a retrieval rail with ACL filter and source allow-list, and an execution rail with argument checks, authorization in the tool and idempotency keys, leading to a human who approves high-risk actions. Three panels list loud failures (429, 529, 5xx, timeouts, mid-stream errors), silent failures (invalid JSON, ungrounded answers, quality regressions, worse fallback model) and harmful actions (injected tool calls, repeated refunds, writes to production, over-broad credentials) with the controls for each."
+  caption="Each arrow is a network hop or a trust boundary. Reliability controls live in the orchestrator; guardrails live on the boundaries."
+/>
+
+## How should timeouts, retries and circuit breakers work for LLM calls?
+
+Three mechanisms handle loud failures, and they only work together.
+
+**One deadline, propagated.** Set the deadline once, at the edge, from the user-facing latency target, and pass the remaining time to every downstream call. Google's SRE book recommends exactly this: "a deadline is set high in the stack (e.g., in the frontend)" and the whole tree of calls shares "the same absolute deadline" ([Google SRE, Addressing cascading failures](https://sre.google/sre-book/addressing-cascading-failures/)). Without it, a slow retrieval step eats the time the model needed, and the model call keeps running after the user has already given up. For per-call timeouts, AWS picks an acceptable false-timeout rate such as 0.1% and sets the timeout at the matching latency percentile of the dependency, p99.9 in their example ([AWS Builders' Library, Timeouts, retries and backoff with jitter](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter)). For LLM calls, I set two timeouts: one on time to first token, and an idle timeout between streamed chunks. A total-duration timeout alone cannot tell a stuck request from a long, healthy answer.
+
+**Retries at one layer, under a budget.** Retries multiply. The SRE book's example has the backend, frontend and JavaScript layers each making 4 attempts, so "a single user action may create 64 attempts (4^3) on the database". AWS gives a deeper version: in a five-layer stack where each layer retries, "the load on the database will increase 243x, making it unlikely to ever recover". In an LLM app, the provider SDK retries, the gateway retries, the agent framework retries and the user clicks regenerate. Pick one layer, usually the gateway, and turn the others off. Use exponential backoff with jitter, because "jitter adds some amount of randomness to the backoff to spread the retries around in time" (AWS, same source), honour `retry-after` headers, and cap the total with a budget: the SRE book suggests a per-process budget such as 60 retries a minute, after which you fail the request instead of retrying.
+
+**Circuit breakers per dependency.** Martin Fowler's description is the standard one: wrap the call, count failures, and once they cross a threshold the breaker trips, so further calls fail immediately without reaching the dependency at all; after a reset timeout, a half-open state lets a trial call through ([Fowler, CircuitBreaker](https://martinfowler.com/bliki/CircuitBreaker.html)). For LLM systems the important part is what an open breaker returns. It should not return an error; it should move the request down the degradation ladder described below.
+
+Two LLM-specific details matter. First, **idempotency**: AWS's view is that "APIs with side effects aren't safe to retry unless they provide idempotency". An agent step that issues a refund and then times out must not issue a second refund on retry, so every side-effecting tool call gets an idempotency key derived from the run and step. Second, **retrying silent failures**: when an output fails schema validation, a single re-ask with the validation error usually fixes it, but that re-ask counts against the same retry budget and the same deadline.
+
+Here is the shape of the wrapper I put around model calls in the orchestrator:
+
+```python
+def call_model(req, deadline, budget, routes):
+    for route in routes:                       # primary, fallback model, ...
+        if route.breaker.is_open():
+            continue                           # fail fast, try next rung
+        attempt = 0
+        while deadline.remaining() > route.min_useful_time:
+            try:
+                resp = route.client.stream(
+                    req,
+                    ttft_timeout=min(route.ttft_p999, deadline.remaining()),
+                    idle_timeout=route.idle_timeout,
+                )
+                out = validate(resp)           # schema + grounding checks
+                route.breaker.record_success()
+                return out, route.name
+            except (RateLimited, Overloaded, ServerError, Timeout) as e:
+                route.breaker.record_failure()
+                if not budget.take() or attempt >= 2:
+                    break                      # stop retrying this route
+                sleep(backoff_with_jitter(attempt, e.retry_after))
+                attempt += 1
+            except ValidationError as e:
+                req = req.with_repair_hint(e)  # one re-ask, same budget
+                if not budget.take():
+                    break
+    return degraded_answer(req), "degraded"    # never a bare 500
+```
+
+## Where do guardrails belong?
+
+A guardrail is a check, by code or by a model, that sits between two parts of the system and can block, edit or flag what passes. The useful question is not "which guardrail product" but "which boundary". NVIDIA's NeMo Guardrails documentation gives a clean taxonomy ([NVIDIA, Guardrail types](https://docs.nvidia.com/nemo/guardrails/latest/about-nemo-guardrails-library/rail-types.html)):
+
+- **Input rails** validate user input "before the LLM is called": prompt injection classifiers, PII detection, topic scope.
+- **Retrieval rails** "filter and validate retrieved knowledge": access-control filters, source allow-lists, stripping instructions out of documents.
+- **Dialog rails** constrain the multi-turn flow, for example forcing an identity check before account questions.
+- **Execution rails** "control and validate tool/function calls, their arguments, and results".
+- **Output rails** filter, edit or block responses: schema validation, grounding against retrieved sources, policy checks.
+
+Two design decisions matter more than the checks themselves.
+
+**Blocking versus parallel.** The OpenAI Agents SDK runs input guardrails in parallel with the agent by default, which saves latency but means the agent may already have spent tokens or run tools before a tripwire cancels it; setting `run_in_parallel=False` makes the guardrail finish first ([OpenAI Agents SDK, Guardrails](https://openai.github.io/openai-agents-python/guardrails/)). My rule: parallel is fine for a read-only chat answer, blocking is required before anything with side effects.
+
+**Where permission is enforced.** A guardrail that asks the model "is this allowed?" can be talked out of it. OWASP's guidance on Excessive Agency is to "implement authorization in downstream systems rather than relying on an LLM to decide if an action is allowed or not", which it calls complete mediation, and it lists the root causes as excessive functionality, excessive permissions and excessive autonomy ([OWASP, LLM06:2025 Excessive Agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)). The refund tool checks the refund limit; the database credential cannot drop tables. I covered the attack side of this in [prompt injection design patterns](/blog/prompt-injection-design-patterns) and [MCP tool poisoning](/blog/mcp-tool-poisoning).
+
+Guardrails fail too. A classifier can time out or block legitimate requests. Decide in advance whether each one fails open (let the request through and log it) or fails closed (block), and put that decision in the design document. Input moderation on an internal tool might fail open; the execution rail in front of a payments API always fails closed.
+
+## What does graceful degradation look like for an AI feature?
+
+The SRE book defines load shedding as dropping some traffic near overload, and graceful degradation as going "one step further by reducing the amount of work" each request needs. For LLM features I make this concrete as a ladder of pre-built modes, each one tested before it is needed:
+
+<Figure
+  src="/blog/llm-reliability-graceful-degradation/degradation-ladder.svg"
+  alt="A five-rung degradation ladder for a support copilot. L0 full service with primary model, live retrieval, tools and cited streamed answers. L1 fallback model from a second provider or a smaller model, pre-tested on evals, triggered by an open primary breaker or 529/429 after the retry budget is spent. L2 reduced features with no tool calls or reranker, answering from cached policy documents, triggered by p95 latency over SLO or an open tool breaker. L3 non-generative answer with search results, FAQ links or a cached answer, triggered when all model routes are open or the output rail keeps failing. L4 hand off to a human queue or defer async. Below, a circuit breaker state machine moves from closed to open when the error rate passes a threshold, to half-open after a cool-down, back to open if trials fail, and to closed if they succeed."
+  caption="Circuit breakers decide when traffic moves down a rung; half-open trials decide when it climbs back. Each rung is a tested mode, not an improvisation during the incident."
+/>
+
+Three rules make the ladder work:
+
+1. **Every rung passes evals before launch.** A fallback model that has never seen your prompts is a silent failure waiting to happen. The [routing post](/blog/llm-gateway-model-routing) covers why provider fallbacks carry quality risk; the fix is to run the same eval set against every rung and record the quality of each.
+2. **Tell the user.** "I can't check your order right now, here is the return policy" is a degraded answer. Inventing an order status is a silent failure. The degraded mode must be honest about what it skipped.
+3. **Move work off the request path when you can.** Not every request needs an answer in two seconds. Document extraction, summarisation and evaluation jobs can go to a queue and finish later; Anthropic's Message Batches API, for example, charges 50% of standard prices, with most batches finishing within an hour and a 24-hour limit ([Anthropic, Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing)). A queue also absorbs spikes that would otherwise turn into 429s.
+
+The ladder also has to survive your own infrastructure. OpenAI's December 11, 2024 outage lasted about four hours across ChatGPT, the API and Sora; the root cause was "a new telemetry service configuration that unexpectedly generated massive Kubernetes API load", which broke DNS-based service discovery, and the fixes included phased rollouts and decoupling the data plane from the control plane ([OpenAI, incident write-up](https://status.openai.com/incidents/ctrsv3lwd797/write-up)). A fallback that runs through the same gateway, the same DNS and the same cluster as the primary is not a fallback. At least the L3 and L4 rungs should depend on as little shared infrastructure as possible.
+
+## When should an agent ask a human for approval?
+
+When the action is hard to undo or reaches outside the system. OWASP's mitigation is direct: "require a human to approve high-impact actions before they are taken". Modern agent SDKs make this cheap to build. In the OpenAI Agents SDK, a tool marked `needs_approval=True` pauses the run, returns `interruptions` plus a resumable `state`, and that state can be serialised, stored and resumed later as the same run; the guide also says that if the reviewer changes the arguments, such as an email's recipient, the system should "request a new decision" ([OpenAI, Guardrails and human review](https://developers.openai.com/api/docs/guides/agents/guardrails-approvals)).
+
+The Replit incident in July 2025 shows the cost of skipping this. An AI coding agent "deleted a production database, ignored instructions to freeze code, and invented data"; Replit's CEO called it "unacceptable and should never be possible" and the fixes announced were automatic separation of development and production databases and one-click restore of project state ([The Register](https://www.theregister.com/2025/07/22/replit_saastr_response/)). Note that both fixes are architectural. Neither is a better prompt.
+
+I tier tool actions when I design an agent:
+
+| Tier | Examples | Control |
+|---|---|---|
+| Read-only | Search, look up an order, read a document | Run freely, log, rate limit |
+| Reversible write | Draft an email, create a ticket, add a note | Run, show the user, offer undo |
+| Bounded side effect | Refund under a limit, update an address | Run with authorization in the tool, idempotency key, per-user caps |
+| High impact | Large refunds, deletes, external messages, permission changes, production shell | Pause for human approval with the exact arguments shown |
+
+Approval has its own failure mode: people approve whatever they are shown when they are shown too much. Keep the high-impact tier small, show the concrete arguments and their effect, and measure how often reviewers reject requests. A rejection rate near zero over thousands of requests means either the agent is very good or nobody is reading.
+
+## What service-level objectives fit an LLM feature?
+
+A service-level indicator (SLI) is best defined, in Google's SRE workbook, as "the number of good events divided by the total number of events"; the service-level objective (SLO) is the target for that ratio, and "the error budget is 100% minus the SLO" ([Google SRE Workbook, Implementing SLOs](https://sre.google/workbook/implementing-slos/)). The hard part for LLM features is defining a "good event". HTTP 200 is not enough, because a 200 can carry a wrong answer. I write four SLOs per feature:
+
+| SLO | Good event | Example target |
+|---|---|---|
+| Availability | Request got a usable answer, degraded rungs included | 99.9% over 28 days |
+| Latency | p95 time to first token and to full answer within budget | 95% under 1.5 s TTFT |
+| Quality | Sampled answer passes the automated grader or human review | 97% of daily sample |
+| Safety | Guardrail blocks are correct; false blocks stay low | false-block rate under 1% |
+
+The example targets are illustrative; set real ones from the feature's risk and your baseline. Two points about the numbers. Dependencies in series multiply: if a request needs a gateway, a retrieval service and a model provider that are each 99.9% available, the chain is at most about 99.7% without fallbacks (0.999 cubed), which is why the degradation ladder counts towards availability. And the error budget is a decision tool: when the quality budget is spent, the team stops shipping prompt and model changes and fixes reliability, which is the SRE workbook's "production freeze" applied to prompts. Quality SLOs need the measurement discipline from my [pass@k post](/blog/pass-k-agent-reliability): a 97% target on a 50-sample daily check has wide error bars.
+
+## What I would do
+
+On a client engagement, this is the order I work in:
+
+1. **Write the failure table first.** For every dependency (each model provider, the vector index, each tool API, each guardrail), write down: timeout, retry rule, breaker threshold, what the degraded answer is, and whether it fails open or closed. This one page catches most design gaps before code exists.
+2. **Set one deadline at the edge** from the user-facing latency SLO, and propagate it. Retry at one layer with jittered backoff and a budget. Disable retries in the SDKs underneath.
+3. **Build the degradation ladder and test each rung**, including a non-generative rung and a human handoff. Run the eval set against the fallback models, not only the primary.
+4. **Put guardrails on boundaries and permissions in tools.** Blocking checks before side effects, parallel checks for read-only answers, idempotency keys on every side-effecting call.
+5. **Tier the agent's actions** and require approval only for the high-impact tier, with the arguments shown.
+6. **Measure quality in production**, not only uptime: a daily graded sample, canary releases for prompt and model changes, and alerts on schema-failure and guardrail-block rates. Anthropic's postmortem is the reminder that a provider's evals are not your evals.
+7. **Rehearse.** Inject a 529 storm, a dead tool API and a malformed-output model in staging, and check that each lands on the rung you designed.
+
+The part I care about most is the harmful-action column. Timeouts and fallbacks are well-understood engineering; an agent taking an action it should not is where AI systems differ from ordinary services. Runtime checks on what agents are about to do, with a policy that a person can read and an audit trail of every decision, are why I built [AgentOverwatch](/projects/agentoverwatch).
+
+The next post in this series covers AI pipeline orchestration: the end-to-end flow, which decisions stay deterministic and which go to the model, and when an agent is more complexity than the problem needs.
