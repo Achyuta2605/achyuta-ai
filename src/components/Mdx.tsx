@@ -5,7 +5,7 @@ import { Children, isValidElement, type ComponentProps, type ReactNode } from "r
 function Figure({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
   return (
     <figure className="my-9 lg:-mr-16">
-      <img src={src} alt={alt} loading="lazy" decoding="async" className="w-full border border-line bg-white" />
+      <img src={src} alt={alt} loading="lazy" decoding="async" className="w-full rounded-2xl bg-white" />
       {caption && <figcaption className="mt-2.5 text-[0.9375rem] leading-snug text-muted">{caption}</figcaption>}
     </figure>
   );
@@ -14,8 +14,8 @@ function Figure({ src, alt, caption }: { src: string; alt: string; caption?: str
 /** Highlighted note: a key fact, warning or definition. */
 function Callout({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <aside className="my-7 bg-hivis/25 px-5 py-4 [&_p]:my-2">
-      {title && <p className="font-bold text-black">{title}</p>}
+    <aside className="my-7 rounded-2xl bg-warm/30 px-5 py-4 [&_p]:my-2">
+      {title && <p className="font-semibold text-ink">{title}</p>}
       <div>{children}</div>
     </aside>
   );

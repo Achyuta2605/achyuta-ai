@@ -2,7 +2,7 @@ export type Project = {
   slug: string;
   name: string;
   tagline: string;
-  /** Crisp recruiter-facing summary for the home page. */
+  /** Crisp recruiter-facing summary for the home carousel. */
   summary?: string;
   /** Search terms recruiters use (AI system design vocabulary). */
   tags?: string[];
@@ -25,7 +25,7 @@ const allProjects: Project[] = [
     summary:
       "A **production security gateway for AI agents**. It sits between agents and their MCP tools, enforces **guardrails** and **human approvals**, blocks **prompt injection**, secret reads and runaway loops, and logs every tool call, for **under 1 ms of overhead**.",
     tags: ["AI security", "Guardrails", "MCP gateway", "Observability"],
-    status: "Open source",
+    status: "Private beta",
     featured: true,
     stack: ["TypeScript", "Node 22", "MCP SDK", "Claude Haiku + Sonnet", "SQLite", "Hono", "React"],
     problem:
@@ -45,7 +45,6 @@ const allProjects: Project[] = [
     ],
     image: "/images/agentoverwatch-dashboard.png",
     imageAlt: "AgentOverwatch dashboard showing 13 tool calls, 3 blocked, 1 prompt injection caught and 1 loop stopped",
-    repo: "https://github.com/Achyuta2605/AgentOverwatch",
   },
   {
     slug: "tracewarp",

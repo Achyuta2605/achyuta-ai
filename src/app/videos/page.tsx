@@ -10,7 +10,7 @@ export default function Videos() {
   return (
     <>
       <JsonLd data={breadcrumbs(["Videos", "/videos"])} />
-      <PageHead title="Videos">Short animated explainers. One idea each, with real companies as examples.</PageHead>
+      <PageHead title="Videos">Animated explainers, organized by series. Each one has a full written version.</PageHead>
       <div className="wrap section grid gap-16 !pt-12">
         {(Object.keys(series) as (keyof typeof series)[]).map((k) => {
           const list = publishedVideos.filter((v) => v.seriesKey === k).sort((a, b) => (a.part ?? 0) - (b.part ?? 0));

@@ -14,7 +14,7 @@ export const person = {
   description: site.summary,
   worksFor: { "@type": "Organization", name: "Cognizant" },
   alumniOf: { "@type": "CollegeOrUniversity", name: "SASTRA University" },
-  address: { "@type": "PostalAddress", addressLocality: "Chennai", addressCountry: "IN" },
+  address: { "@type": "PostalAddress", addressCountry: "IN" },
   knowsAbout: site.skills,
   sameAs: [site.links.linkedin, site.links.github],
 };

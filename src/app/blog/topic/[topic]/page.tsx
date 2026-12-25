@@ -29,7 +29,7 @@ export default async function Topic({ params }: Props) {
       <div className="wrap section !pt-10">
         <TopicNav current={slug} />
         <ul className="mt-6">{posts.map((p) => <PostRow key={p.slug} p={p} as="h2" />)}</ul>
-        {posts.length === 0 && <p className="mt-10">No articles here yet. Pick another topic above.</p>}
+        {posts.length === 0 && <p className="mt-10">Articles coming soon.</p>}
       </div>
     </>
   );

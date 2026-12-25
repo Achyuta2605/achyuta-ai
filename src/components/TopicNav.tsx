@@ -5,7 +5,7 @@ import { topics, type TopicSlug } from "@/lib/site";
 export function TopicNav({ current }: { current?: TopicSlug }) {
   const posts = getPosts();
   const used = (Object.keys(topics) as TopicSlug[]).filter((t) => posts.some((p) => p.topic === t));
-  const cls = "inline-flex min-h-11 items-center gap-2 border-2 border-black px-4 font-semibold hover:bg-surface aria-[current=page]:bg-black aria-[current=page]:text-white";
+  const cls = "inline-flex min-h-11 items-center gap-2 rounded-xl bg-surface px-4 font-medium hover:bg-ink hover:text-white aria-[current=page]:bg-ink aria-[current=page]:text-white";
   return (
     <nav aria-label="Topics">
       <ul className="flex flex-wrap gap-2.5">
