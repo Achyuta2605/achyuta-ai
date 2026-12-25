@@ -115,7 +115,7 @@ export function build(): SceneDef {
         { id: "c1", at: V(9.7, H + 0.6, -0.9), text: "$0.286", show: rise },
         { id: "c2", at: V(12.6, hRep + 0.6, -2.1), text: `$${cost.toFixed(3)}`, show: rise },
         { id: "pct", at: V(12.6, hRep + 1.75, -2.1), text: "−95%", show: window_(t, t3 + 2.5, total - 0.6, 0.3), tone: "solid" },
-        { id: "ans", at: V(END.x + 0.9, 1.7, END.z), text: "Same answer", show: window_(t, t4 + 0.4, total - 0.6, 0.3), tone: "go" },
+        { id: "ans", at: V(END.x + 0.9, 2.15, END.z), text: "Same answer", show: window_(t, t4 + 0.4, total - 0.6, 0.3), tone: "go" },
       );
       return labels;
     },

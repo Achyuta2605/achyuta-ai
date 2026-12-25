@@ -85,7 +85,7 @@ export function build(): SceneDef {
   return {
     root, from: [-6.4, 6.6, 12.5], fromNarrow: [-10, 8.6, 10],
     wide: () => ({ x: 0.3 + camTarget.x * 0.22, y: 1.45, z: camTarget.z * 0.15, w: 21, h: 10 }),
-    close: () => ({ x: camTarget.x, y: 1.9, z: camTarget.z, w: 12.2, h: 11.4 }),
+    close: () => ({ x: camTarget.x, y: 2.1, z: camTarget.z, w: 12.6, h: 13.4 }),
     update(time) {
       const t = ((time % total) + total) % total;
       let b = 0; while (b < D.length - 1 && t >= starts[b + 1]) b++;
