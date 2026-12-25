@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="740" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Choosing the execution mode for an AI step</text>
+<text x="40" y="78" font-size="15" fill="#475569">Two questions decide it: is a person waiting, and how long does the work take?</text>
+<rect x="450" y="100" width="300" height="60" rx="30" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/><text x="600" y="126" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Is a person waiting for the result?</text><text x="600" y="146" font-size="13" text-anchor="middle" fill="#334155">in the UI, on this request</text>
+<rect x="160" y="200" width="300" height="60" rx="30" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/><text x="310" y="226" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Done in seconds?</text><text x="310" y="246" font-size="13" text-anchor="middle" fill="#334155">within the latency SLO</text>
+<rect x="740" y="200" width="300" height="60" rx="30" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/><text x="890" y="226" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Hours long, or pauses for a human?</text><text x="890" y="246" font-size="13" text-anchor="middle" fill="#334155">or many side-effecting steps</text>
+<path d="M500,155 L350,198" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="400" y="168" font-size="13" font-weight="700" fill="#475569">yes</text>
+<path d="M700,155 L850,198" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="780" y="168" font-size="13" font-weight="700" fill="#475569">no</text>
+<path d="M250,260 L160,328" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="180" y="300" font-size="13" font-weight="700" fill="#475569">yes</text>
+<path d="M370,260 L460,328" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="425" y="300" font-size="13" font-weight="700" fill="#475569">no</text>
+<path d="M830,260 L740,328" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="760" y="300" font-size="13" font-weight="700" fill="#475569">no</text>
+<path d="M950,260 L1040,328" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a)"/><text x="1005" y="300" font-size="13" font-weight="700" fill="#475569">yes</text>
+<rect x="40" y="330" width="250" height="350" rx="12" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+<text x="56" y="364" font-size="18" font-weight="700" fill="#14532d">Synchronous, streamed</text>
+<rect x="330" y="330" width="250" height="350" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/>
+<text x="346" y="364" font-size="18" font-weight="700" fill="#1e3a8a">Async job</text>
+<rect x="620" y="330" width="250" height="350" rx="12" fill="#fef9c3" stroke="#a16207" stroke-width="1.6"/>
+<text x="636" y="364" font-size="18" font-weight="700" fill="#713f12">Batch API</text>
+<rect x="910" y="330" width="250" height="350" rx="12" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.6"/>
+<text x="926" y="364" font-size="18" font-weight="700" fill="#4c1d95">Durable workflow</text>
+<text x="56" y="400" font-size="11" font-weight="700" fill="#15803d" letter-spacing="0.5">DURATION</text>
+<text x="56" y="418" font-size="13" fill="#1f2937">Seconds</text>
+<text x="346" y="400" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.5">DURATION</text>
+<text x="346" y="418" font-size="13" fill="#1f2937">Minutes</text>
+<text x="636" y="400" font-size="11" font-weight="700" fill="#a16207" letter-spacing="0.5">DURATION</text>
+<text x="636" y="418" font-size="13" fill="#1f2937">Minutes to 24 h</text>
+<text x="926" y="400" font-size="11" font-weight="700" fill="#6d28d9" letter-spacing="0.5">DURATION</text>
+<text x="926" y="418" font-size="13" fill="#1f2937">Hours to days</text>
+<text x="56" y="446" font-size="11" font-weight="700" fill="#15803d" letter-spacing="0.5">TRANSPORT</text>
+<text x="56" y="464" font-size="13" fill="#1f2937">Open connection, SSE stream</text>
+<text x="346" y="446" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.5">TRANSPORT</text>
+<text x="346" y="464" font-size="13" fill="#1f2937">Job ID, then poll or webhook</text>
+<text x="636" y="446" font-size="11" font-weight="700" fill="#a16207" letter-spacing="0.5">TRANSPORT</text>
+<text x="636" y="464" font-size="13" fill="#1f2937">Upload file of requests</text>
+<text x="926" y="446" font-size="11" font-weight="700" fill="#6d28d9" letter-spacing="0.5">TRANSPORT</text>
+<text x="926" y="464" font-size="13" fill="#1f2937">Workflow engine (e.g. Temporal)</text>
+<text x="56" y="492" font-size="11" font-weight="700" fill="#15803d" letter-spacing="0.5">ON FAILURE</text>
+<text x="56" y="510" font-size="13" fill="#1f2937">Retry within deadline,</text>
+<text x="346" y="492" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.5">ON FAILURE</text>
+<text x="346" y="510" font-size="13" fill="#1f2937">Resume stream from last</text>
+<text x="636" y="492" font-size="11" font-weight="700" fill="#a16207" letter-spacing="0.5">ON FAILURE</text>
+<text x="636" y="510" font-size="13" fill="#1f2937">Per-request errors;</text>
+<text x="926" y="492" font-size="11" font-weight="700" fill="#6d28d9" letter-spacing="0.5">ON FAILURE</text>
+<text x="926" y="510" font-size="13" fill="#1f2937">Replay history; completed</text>
+<text x="56" y="528" font-size="13" fill="#1f2937">then degrade</text>
+<text x="346" y="528" font-size="13" fill="#1f2937">event; job retried</text>
+<text x="636" y="528" font-size="13" fill="#1f2937">resubmit failed ids</text>
+<text x="926" y="528" font-size="13" fill="#1f2937">steps are not rerun</text>
+<text x="56" y="556" font-size="11" font-weight="700" fill="#15803d" letter-spacing="0.5">COST</text>
+<text x="56" y="574" font-size="13" fill="#1f2937">List price</text>
+<text x="346" y="556" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.5">COST</text>
+<text x="346" y="574" font-size="13" fill="#1f2937">List price</text>
+<text x="636" y="556" font-size="11" font-weight="700" fill="#a16207" letter-spacing="0.5">COST</text>
+<text x="636" y="574" font-size="13" fill="#1f2937">50% of list price</text>
+<text x="926" y="556" font-size="11" font-weight="700" fill="#6d28d9" letter-spacing="0.5">COST</text>
+<text x="926" y="574" font-size="13" fill="#1f2937">List price + engine</text>
+<text x="56" y="602" font-size="11" font-weight="700" fill="#15803d" letter-spacing="0.5">EXAMPLE HERE</text>
+<text x="56" y="620" font-size="13" fill="#1f2937">Reviewer asks a question</text>
+<text x="346" y="602" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="0.5">EXAMPLE HERE</text>
+<text x="346" y="620" font-size="13" fill="#1f2937">Summarise 300-page record</text>
+<text x="636" y="602" font-size="11" font-weight="700" fill="#a16207" letter-spacing="0.5">EXAMPLE HERE</text>
+<text x="636" y="620" font-size="13" fill="#1f2937">Reclassify 1 year of cases</text>
+<text x="926" y="602" font-size="11" font-weight="700" fill="#6d28d9" letter-spacing="0.5">EXAMPLE HERE</text>
+<text x="926" y="620" font-size="13" fill="#1f2937">Case waits days for nurse</text>
+<text x="56" y="638" font-size="13" fill="#1f2937">about the case</text>
+<text x="346" y="638" font-size="13" fill="#1f2937">after upload</text>
+<text x="636" y="638" font-size="13" fill="#1f2937">after policy change</text>
+<text x="926" y="638" font-size="13" fill="#1f2937">then writes decision</text>
+<text x="40" y="716" font-size="13" fill="#64748b">Batch pricing: Anthropic Message Batches and OpenAI Batch API, both 50% of synchronous price, 24-hour window. Pick the mode per step, not per system.</text>
+</svg>

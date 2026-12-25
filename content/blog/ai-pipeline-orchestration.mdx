@@ -1,0 +1,196 @@
+---
+title: "AI pipeline orchestration: what code decides, what the model decides"
+description: "How to orchestrate an AI pipeline: what stays deterministic, what goes to the model, sync vs async vs batch vs durable runs, and when agents are overkill."
+date: "2026-12-25"
+topic: "ai-system-design"
+featured: false
+keywords: ["AI pipeline orchestration", "LLM orchestration", "agentic workflow vs agent", "deterministic vs LLM decisions", "LLM workflow design", "durable execution AI agents", "Temporal AI agents", "LLM batch API", "async LLM jobs", "background mode", "multi-agent cost", "AI system design", "orchestrator workers", "component boundaries LLM"]
+tldr: "Orchestration is the code that decides which step runs next in an AI system. Keep every decision that has a rule, a schema or a permission in ordinary code, and hand the model only the steps that need language understanding or judgement, returning structured output that code then checks. Pick the execution mode from whether a person is waiting and how long the work takes: synchronous streaming for seconds, an async job for minutes, a batch API for bulk work at half price, and a durable workflow for anything long-running or with human approval in the middle. Add agent autonomy only when the steps cannot be known in advance, because agents cost about 4x the tokens of chat and multi-agent systems about 15x."
+faq:
+  - q: "What is the difference between an AI workflow and an AI agent?"
+    a: "Anthropic's definition: workflows are systems where LLMs and tools are orchestrated through predefined code paths, while agents are systems where LLMs dynamically direct their own processes and tool usage. In a workflow your code decides the order of steps; in an agent the model decides. Workflows are more predictable and cheaper; agents handle tasks whose steps cannot be known in advance."
+  - q: "Which decisions should stay deterministic in an LLM pipeline?"
+    a: "Anything with a written rule or a hard constraint: input validation, permission and access checks, routing on a known field, schema validation, thresholds, money and dosage arithmetic, retries, deduplication and the final write to a system of record. Give the model classification, extraction from messy text, summarisation and drafting, and make it return structured output that code validates before acting."
+  - q: "When should an LLM task run asynchronously or as a batch?"
+    a: "Run it synchronously only when a person is waiting and the answer arrives in seconds. Use an async job with polling or a webhook when it takes minutes, for example OpenAI's background mode. Use a batch API when nobody is waiting: Anthropic and OpenAI both price batch requests at 50% of synchronous calls, with a 24-hour processing window. Use a durable workflow engine for anything that runs for hours or pauses for human approval."
+  - q: "Are multi-agent systems worth the cost?"
+    a: "Sometimes. Anthropic reports that its multi-agent research system beat a single agent by 90.2% on an internal research eval, but also that agents use about 4x the tokens of chat and multi-agent systems about 15x. Cognition argues that sub-agents working without shared context make conflicting decisions. Use multiple agents for broad, parallel, read-only work where the task value pays for the tokens, and a single agent or a workflow for everything else."
+  - q: "What is durable execution and why do AI agents need it?"
+    a: "Durable execution means the platform records each completed step so that after a crash the run resumes where it stopped instead of starting over. Temporal, for example, replays a workflow's event history to rebuild its state and reuses recorded results of completed steps. Long agent runs need it because restarting a two-hour run wastes money and can repeat side effects such as emails or refunds."
+---
+
+A demo pipeline is a single script: call the model, call a tool, call the model again, print the answer. A production pipeline has to answer questions the script never asked. Which step decides what happens next? What happens when step 4 of 9 fails after a refund has already been issued? Does the user wait for this, or get a notification later? **AI pipeline orchestration is the layer that answers those questions: it owns the order of steps, the state between them, where each decision is made, and how long-running work survives failure.** Most of it should be ordinary code.
+
+This is the seventh post in my AI system design series. The [system design framework](/blog/ai-system-design-framework) post covered choosing between prompting, RAG, agents and fine-tuning; the [reliability post](/blog/llm-reliability-graceful-degradation) covered timeouts, retries and guardrails per call. This one is about how the calls fit together, the way I would lay it out for a client before writing the first prompt.
+
+## What does an end-to-end AI pipeline look like?
+
+Take a pipeline I would expect at a health insurer: incoming prior authorization requests (a clinician asking the insurer to approve a procedure before it happens) arrive as faxes, PDFs and portal forms, and need to become a structured case that a nurse reviewer can decide quickly. The steps are:
+
+1. **Intake**: receive the document, assign a case ID, store the original.
+2. **Validate and deduplicate**: file type, size, member ID format, is this a resubmission.
+3. **Parse**: OCR and layout extraction into text and tables.
+4. **Classify**: what kind of request is this, and is anything missing.
+5. **Route**: send it to the right queue or extraction schema.
+6. **Extract**: pull diagnosis codes, procedure codes and clinical evidence into a schema.
+7. **Check**: validate codes against code sets, compare evidence with the written policy criteria.
+8. **Review**: a nurse sees the pre-filled case, with citations into the source document.
+9. **Write and notify**: record the decision in the system of record and notify the provider.
+
+Only steps 4, 6 and part of 7 need a model. Everything else is the same engineering as any document-processing system, and it should be built and tested that way.
+
+<Figure
+  src="/blog/ai-pipeline-orchestration/pipeline-decision-boundaries.svg"
+  alt="Pipeline diagram for a prior authorization case: intake, validate and deduplicate, parse, classify (model), route (code), extract (model), check rules (code plus model for evidence matching), nurse review (human), write and notify (code). Each stage is colour-coded as deterministic code, model call or human. Model stages return structured JSON that a schema validator checks before the next step. Below the pipeline sits a durable state store recording each step's result, and an annotation shows the low-confidence path going to manual triage."
+  caption="Colour shows who decides at each step. The model never chooses the next step; it returns a typed result and code routes on it."
+/>
+
+## Which decisions should be deterministic and which go to the model?
+
+Anthropic's agent guide draws the line that I use with clients: "Workflows are systems where LLMs and tools are orchestrated through predefined code paths. Agents, on the other hand, are systems where LLMs dynamically direct their own processes and tool usage" ([Anthropic, Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)). The same piece recommends "finding the simplest solution possible, and only increasing complexity when needed. This might mean not building agentic systems at all."
+
+My rule for each individual decision: **if you can write the rule down, it belongs in code.** A model is for the parts where the rule is "read this and understand it".
+
+| Decision | Who makes it | Why |
+|---|---|---|
+| Is the member ID valid, is the file a duplicate | Code | Exact rules, must be 100% repeatable |
+| May this user see this record | Code (in the data layer) | Permissions are never delegated to a prompt |
+| What kind of request is this fax | Model, structured output | Language understanding over messy input |
+| Which queue does a "cardiology, urgent" case go to | Code, on the model's label | Routing table is business policy |
+| Which procedure code does the note describe | Model, then code checks it exists | Extraction is fuzzy, the code set is not |
+| Does the evidence meet policy criterion 3b | Model drafts with citation, human confirms | Judgement over text, high stakes |
+| Approve the claim | Human (or code under a written auto-approve rule) | Regulated decision with an audit trail |
+| Retry, dedupe, timeouts, the final write | Code | Side effects need idempotency, not judgement |
+
+Two consequences follow. First, every model step returns a typed result (a label, a JSON object, a score with a confidence), never free text that the next step has to interpret. Second, code checks that result before anything else uses it: a procedure code that is not in the code set is a failed step, not a fact. This is also what makes the pipeline testable: each model step gets its own evaluation set with a pass rate, and the code steps get unit tests.
+
+The argument for keeping control flow in code is arithmetic as much as style. If each model-directed step is right 95% of the time and errors are independent, a 10-step chain where the model chooses every step is fully right about 0.95 to the power 10, roughly 60% of the time. Anthropic names the same risk: agents' autonomy "means higher costs, and the potential for compounding errors". Every decision moved into code is a step that no longer multiplies the error rate.
+
+## When does an AI pipeline need an agent?
+
+An agent is justified when the steps cannot be listed in advance: a coding task where the files to change depend on what the code turns out to contain, or research where each search result decides the next query. Anthropic's examples are exactly these: a coding agent for SWE-bench tasks and a computer-use agent ([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)).
+
+Between a single call and a free-running agent there is a ladder of workflow patterns from the same guide, and most production systems I would build stop on one of the lower rungs:
+
+| Pattern | Control flow decided by | Good fit |
+|---|---|---|
+| Single call with retrieval | Code | Most Q&A and drafting features |
+| Prompt chaining | Code, fixed sequence with checks between steps | Outline, check, then write |
+| Routing | Model classifies, code dispatches | Different prompts or models per request type |
+| Parallelization (sectioning or voting) | Code fans out, code aggregates | Independent checks, guardrails beside the main call |
+| Orchestrator-workers | Model plans subtasks, code runs them | Subtasks unknown in advance, such as multi-file edits |
+| Evaluator-optimizer | Model loop with a grader, code caps iterations | Clear quality criteria, such as translation |
+| Autonomous agent | Model, inside code-enforced limits | Open-ended tasks with ground truth from tools |
+
+The cost of climbing the ladder is measurable. Anthropic's multi-agent research system, with a lead agent delegating to parallel sub-agents, outperformed a single agent "by 90.2% on our internal research eval", but in their data "agents typically use about 4× more tokens than chat interactions, and multi-agent systems use about 15× more tokens than chats" ([Anthropic, How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)). They also found token usage alone explained 80% of performance variance on the BrowseComp browsing benchmark, which is why multi-agent research works: it spends more tokens in parallel.
+
+The counter-argument comes from Cognition, the team behind the Devin coding agent. Their two principles: "Share context, and share full agent traces, not just individual messages" and "Actions carry implicit decisions, and conflicting decisions carry bad results". Their example is a Flappy Bird clone split between two sub-agents, one building a background in the style of a different game and the other a bird that does not match it. Their recommendation: "The simplest way to follow the principles is to just use a single-threaded linear agent" ([Cognition, Don't Build Multi-Agents](https://cognition.com/blog/dont-build-multi-agents)).
+
+The two positions fit together once you look at the task. Research is breadth-first and read-only: sub-agents can search independently and the lead merges findings. Writing code or changing records produces actions that must be consistent with each other, so one thread of decisions is safer. That is the test I apply: parallel agents for independent reads, one agent or a workflow for coordinated writes.
+
+## Should a step run synchronously, asynchronously, queued or as a long-running job?
+
+The second orchestration decision is the execution mode. Two questions settle it: is a person waiting, and how long does the work take?
+
+<Figure
+  src="/blog/ai-pipeline-orchestration/execution-modes.svg"
+  alt="Decision tree for execution modes. First question: is a person waiting for the result? If yes and the work is done in seconds, use a synchronous streamed request; if yes but it takes minutes, use an async job with polling or a webhook. If nobody is waiting and the work is bulk, use a batch API at 50% of list price with a 24-hour window; if it runs for hours or pauses for a human, use a durable workflow. Each mode lists duration, transport, failure handling, cost and an example from the prior authorization pipeline."
+  caption="Pick the mode per step, not per system. The same pipeline can stream one step and batch another."
+/>
+
+**Synchronous and streamed.** A chat answer, an inline suggestion. The request holds a connection open, and the latency budget is seconds, as covered in the [latency post](/blog/llm-latency-optimization). Keep these short: one or two model calls, no long tool loops.
+
+**Async job.** Minutes of work where the user can wait for a notification: summarising a 300-page medical record, a deep-research report. The API call returns a job ID immediately and the result arrives later. OpenAI's Responses API has this built in as background mode, for running "long-running Responses API requests asynchronously": you poll while the status is `queued` or `in_progress`, or subscribe to a `response.completed` webhook, and a dropped stream can be resumed by passing the last event's `sequence_number` as `starting_after` ([OpenAI, Background mode](https://developers.openai.com/api/docs/guides/background)). The webhook guidance there is good orchestration advice generally: verify the signature, hand longer work to a background worker and return a 2xx quickly.
+
+**Batch.** Bulk work that nobody watches: re-classifying last year's cases after a policy change, nightly evaluation runs, embedding a document archive. Both major providers discount it. Anthropic's Message Batches API cuts costs by 50%, with "most batches completing within 1 hour", a 24-hour expiry and up to 100,000 requests or 256 MB per batch ([Anthropic, Batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing)). OpenAI's Batch API also offers a "50% cost discount compared to synchronous APIs" with a "24-hour completion window" and up to 50,000 requests per batch ([OpenAI, Batch API](https://developers.openai.com/api/docs/guides/batch)). If a step can tolerate hours of delay and you are running it synchronously, you are paying double.
+
+**Durable workflow.** Anything that runs for hours, spans many steps with side effects, or pauses for a human. Here the hard problem is not the model call but surviving a crash at step 6. Durable execution engines solve it by recording progress. Temporal describes it as letting you "write your code as though failures don't exist": after a worker dies, "another Worker replays the Event History to rebuild the Workflow's state", and completed steps are not rerun because their recorded results are reused ([Temporal, Durable Execution](https://docs.temporal.io/durable-execution)). Activities (the steps that call models or APIs) retry by default with exponential backoff, a 1-second initial interval, a backoff coefficient of 2.0 and unlimited attempts, while workflows themselves do not retry by default ([Temporal, Retry policies](https://docs.temporal.io/encyclopedia/retry-policies)). Unlimited retries is a dangerous default for a paid model API, so set a maximum.
+
+Anthropic's research system shows why agents in particular need this: "Agents are stateful and errors compound... When errors occur, we can't just restart from the beginning: restarts are expensive and frustrating for users. Instead, we built systems that can resume from where the agent was when the errors occurred." They also use rainbow deployments, keeping old and new versions running while traffic shifts, because a deploy can land while an agent is mid-run ([Anthropic, multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
+
+A durable step looks like this in practice. The model call and the side effect are separate activities, and the write carries an idempotency key derived from the case, so a replay cannot repeat it:
+
+```python
+from datetime import timedelta
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+
+MODEL_RETRY = RetryPolicy(maximum_attempts=3)   # never leave model calls unlimited
+
+@workflow.defn
+class PriorAuthCase:
+    def __init__(self) -> None:
+        self.nurse_decision: str | None = None
+
+    @workflow.signal
+    def record_decision(self, decision: str) -> None:
+        self.nurse_decision = decision
+
+    @workflow.run
+    async def run(self, case_id: str) -> str:
+        doc = await workflow.execute_activity(parse_document, case_id,
+            start_to_close_timeout=timedelta(minutes=5))
+        label = await workflow.execute_activity(classify_request, doc,
+            start_to_close_timeout=timedelta(seconds=60), retry_policy=MODEL_RETRY)
+        if label.confidence < 0.8:                      # routing rule lives in code
+            return await workflow.execute_activity(send_to_manual_triage, case_id,
+                start_to_close_timeout=timedelta(seconds=30))
+        fields = await workflow.execute_activity(extract_fields, args=[doc, label.schema],
+            start_to_close_timeout=timedelta(minutes=2), retry_policy=MODEL_RETRY)
+        await workflow.execute_activity(validate_codes, fields,
+            start_to_close_timeout=timedelta(seconds=30))
+        await workflow.execute_activity(open_review_task, args=[case_id, fields],
+            start_to_close_timeout=timedelta(seconds=30))
+        # human step: the run sleeps here for up to 3 days and survives restarts
+        await workflow.wait_condition(lambda: self.nurse_decision is not None,
+            timeout=timedelta(days=3))
+        return await workflow.execute_activity(write_decision,
+            args=[case_id, self.nurse_decision, f"decision-{case_id}"],  # idempotency key
+            start_to_close_timeout=timedelta(seconds=30))
+```
+
+The workflow code itself must be deterministic, because it is replayed: no direct model calls, clocks or random numbers inside it, only inside activities. That constraint is useful. It forces the separation this post is about: control flow in code, model calls as isolated steps.
+
+## How do you avoid unnecessary agentic complexity?
+
+Most over-engineered AI systems I see were built framework-first. Anthropic's guide makes the point directly: frameworks "often create extra layers of abstraction that can obscure the underlying prompts and responses, making them harder to debug", and "can also make it tempting to add complexity when a simpler setup would suffice". It suggests starting with LLM APIs directly.
+
+The checks I run before accepting an agent or a multi-agent design:
+
+- **Can I list the steps?** If a domain expert can describe the process as a flowchart, build the flowchart. Use the model inside boxes, not to draw the arrows.
+- **Does a baseline exist?** One well-prompted call with retrieval, measured on the eval set, before any loop. The [system design framework](/blog/ai-system-design-framework) post covers this baseline-first approach.
+- **What does each extra hop buy?** Each model step adds latency, tokens and an independent error rate. It has to win on the eval set, not on a diagram.
+- **Is there a stopping rule?** Anthropic recommends "stopping conditions (such as a maximum number of iterations) to maintain control". I add a token budget and a wall-clock deadline per run.
+- **Are the actions consistent?** If sub-agents would write to shared state, prefer one agent, per Cognition's argument.
+- **Can I replay a run?** If you cannot reproduce last Tuesday's bad output from a recorded trace, you cannot fix it. Agent traces are only useful when each step's inputs and outputs are stored.
+
+## Where should the component boundaries be?
+
+Boundaries decide what you can change, test and scale independently. The ones I draw on every engagement:
+
+| Component | Owns | Does not own |
+|---|---|---|
+| **Orchestrator** | Step order, state, retries, deadlines, human waits | Prompts, business rules |
+| **Model steps** | One prompt, one schema, one eval set each | Choosing the next step, side effects |
+| **Tools and services** | Side effects, permission checks, idempotency | Interpreting model text |
+| **Gateway** | Provider auth, routing, rate limits, cost tracking | Workflow state (see the [gateway post](/blog/llm-gateway-model-routing)) |
+| **Policy and guardrails** | What actions are allowed, approvals, audit | Generating content |
+| **State and trace store** | Every step's input, output, version and timing | Decisions |
+
+The useful property of this split is that each model step becomes a function with a contract: typed input, typed output, a versioned prompt and an evaluation set. You can swap the model behind one step, run it as a batch instead of synchronously, or replace it with a rule once you have enough labelled data, without touching the rest of the pipeline. Prompts become versioned artefacts referenced by the orchestrator, not strings scattered through control flow.
+
+## What I would do
+
+On a client engagement, this is the order I work in:
+
+1. **Draw the pipeline as a flowchart with the domain expert** before choosing any framework. Mark each box as code, model or human. If most boxes are model boxes, question that.
+2. **Make every model step a typed function**: one prompt, one output schema, one eval set, one owner. Code validates the output before anything acts on it.
+3. **Keep routing, permissions and writes in code.** The model may propose a label or an action; code decides whether it is allowed and what happens next.
+4. **Choose the execution mode per step.** Stream what a user waits for, move minute-long work to async jobs with webhooks, and move anything nobody watches to a batch API at half the price.
+5. **Put long-running or human-in-the-loop flows on a durable workflow engine**, with model calls and side effects as separate activities, bounded retries and idempotency keys on every write.
+6. **Climb the agent ladder one rung at a time**, and only when the eval set shows the simpler rung failing. Parallel sub-agents for broad reads; one agent for coordinated writes.
+7. **Record every step's inputs, outputs and versions** so any run can be replayed. That trace is what turns a production failure into a new evaluation case, which is the subject of the next post.
+
+The point where orchestration meets safety is the action step: the moment an agent or pipeline is about to write, send or pay. That is the boundary I check most carefully, and the reason I built [AgentOverwatch](/projects/agentoverwatch), which evaluates what an agent is about to do against a readable policy before it runs and keeps an audit trail of each decision.
+
+The next post in this series covers monitoring, feedback and continuous improvement: what to measure in production, how user feedback and failures become evaluation cases, and how to version prompts and models so a regression can be traced to its cause.
