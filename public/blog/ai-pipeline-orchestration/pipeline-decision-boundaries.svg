@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="760" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Who decides at each step: a prior authorization pipeline</text>
+<text x="40" y="78" font-size="15" fill="#475569">Code owns control flow, rules and side effects. Model steps return typed output that code validates. A human makes the regulated call.</text>
+<rect x="40" y="130" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="54" y="156" font-size="15" font-weight="700" fill="#1e3a8a">1  Intake</text><text x="54" y="176" font-size="12" font-weight="600" fill="#1d4ed8">CODE</text><text x="54" y="200" font-size="13" fill="#334155">Assign case_id</text><text x="54" y="218" font-size="13" fill="#334155">Store original file</text>
+<rect x="270" y="130" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="284" y="156" font-size="15" font-weight="700" fill="#1e3a8a">2  Validate</text><text x="284" y="176" font-size="12" font-weight="600" fill="#1d4ed8">CODE</text><text x="284" y="200" font-size="13" fill="#334155">Member ID format, file type</text><text x="284" y="218" font-size="13" fill="#334155">Dedupe resubmissions</text>
+<rect x="500" y="130" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="514" y="156" font-size="15" font-weight="700" fill="#1e3a8a">3  Parse</text><text x="514" y="176" font-size="12" font-weight="600" fill="#1d4ed8">CODE (OCR service)</text><text x="514" y="200" font-size="13" fill="#334155">Text, tables, page coords</text><text x="514" y="218" font-size="13" fill="#334155">for later citations</text>
+<rect x="730" y="130" width="200" height="118" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.6"/><text x="744" y="156" font-size="15" font-weight="700" fill="#4c1d95">4  Classify</text><text x="744" y="176" font-size="12" font-weight="600" fill="#6d28d9">MODEL → typed label</text><text x="744" y="200" font-size="13" fill="#334155">{"type":"cardiology",</text><text x="744" y="218" font-size="13" fill="#334155">"missing":[],"conf":0.93}</text>
+<rect x="960" y="130" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="974" y="156" font-size="15" font-weight="700" fill="#1e3a8a">5  Route</text><text x="974" y="176" font-size="12" font-weight="600" fill="#1d4ed8">CODE</text><text x="974" y="200" font-size="13" fill="#334155">Routing table on label</text><text x="974" y="218" font-size="13" fill="#334155">Pick extraction schema</text>
+<rect x="40" y="370" width="200" height="118" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.6"/><text x="54" y="396" font-size="15" font-weight="700" fill="#4c1d95">6  Extract</text><text x="54" y="416" font-size="12" font-weight="600" fill="#6d28d9">MODEL → JSON schema</text><text x="54" y="440" font-size="13" fill="#334155">ICD-10, CPT codes,</text><text x="54" y="458" font-size="13" fill="#334155">evidence spans + pages</text>
+<rect x="270" y="370" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="284" y="396" font-size="15" font-weight="700" fill="#1e3a8a">7  Check</text><text x="284" y="416" font-size="12" font-weight="600" fill="#1d4ed8">CODE + MODEL draft</text><text x="284" y="440" font-size="13" fill="#334155">Codes exist in code set</text><text x="284" y="458" font-size="13" fill="#334155">Model drafts criteria match</text>
+<rect x="500" y="370" width="200" height="118" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/><text x="514" y="396" font-size="15" font-weight="700" fill="#78350f">8  Nurse review</text><text x="514" y="416" font-size="12" font-weight="600" fill="#b45309">HUMAN</text><text x="514" y="440" font-size="13" fill="#334155">Pre-filled case with</text><text x="514" y="458" font-size="13" fill="#334155">citations into source</text>
+<rect x="730" y="370" width="200" height="118" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/><text x="744" y="396" font-size="15" font-weight="700" fill="#1e3a8a">9  Write, notify</text><text x="744" y="416" font-size="12" font-weight="600" fill="#1d4ed8">CODE</text><text x="744" y="440" font-size="13" fill="#334155">Idempotency key per case</text><text x="744" y="458" font-size="13" fill="#334155">Record + notify provider</text>
+<rect x="960" y="370" width="200" height="118" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/><text x="974" y="396" font-size="15" font-weight="700" fill="#78350f">5b  Manual triage</text><text x="974" y="416" font-size="12" font-weight="600" fill="#b45309">HUMAN QUEUE</text><text x="974" y="440" font-size="13" fill="#334155">Low confidence or</text><text x="974" y="458" font-size="13" fill="#334155">missing documents</text>
+<line x1="240" y1="189" x2="267" y2="189" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="470" y1="189" x2="497" y2="189" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="700" y1="189" x2="727" y2="189" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="930" y1="189" x2="957" y2="189" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="240" y1="429" x2="267" y2="429" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="470" y1="429" x2="497" y2="429" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="700" y1="429" x2="727" y2="429" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M1020,248 L1020,315 L140,315 L140,367" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="560" y="307" font-size="13" fill="#1d4ed8" font-weight="600">conf ≥ 0.8: schema chosen by code</text>
+<line x1="1110" y1="248" x2="1110" y2="367" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1100" y="300" font-size="13" fill="#b45309" font-weight="600" text-anchor="end">conf &lt; 0.8</text>
+<rect x="770" y="108" width="120" height="20" rx="10" fill="#f1f5f9" stroke="#94a3b8"/><text x="830" y="122" font-size="11" text-anchor="middle" fill="#334155">schema validated</text>
+<rect x="80" y="348" width="120" height="20" rx="10" fill="#f1f5f9" stroke="#94a3b8"/><text x="140" y="362" font-size="11" text-anchor="middle" fill="#334155">schema validated</text>
+<rect x="310" y="348" width="120" height="20" rx="10" fill="#f1f5f9" stroke="#94a3b8"/><text x="370" y="362" font-size="11" text-anchor="middle" fill="#334155">schema validated</text>
+<text x="270" y="512" font-size="12" fill="#475569">Invalid output or unknown code → retry once, then manual triage</text>
+<rect x="40" y="560" width="1120" height="70" rx="10" fill="#f8fafc" stroke="#475569" stroke-width="1.5" stroke-dasharray="7 4"/>
+<text x="60" y="590" font-size="15" font-weight="700" fill="#0f172a">Durable state and trace store</text>
+<text x="60" y="614" font-size="13" fill="#334155">Per step: case_id · input · output · prompt version · model · latency · tokens · cost. Completed steps are not rerun after a crash; any run can be replayed.</text>
+<line x1="140" y1="488" x2="140" y2="558" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="370" y1="488" x2="370" y2="558" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="600" y1="488" x2="600" y2="558" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="830" y1="488" x2="830" y2="558" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="1060" y1="488" x2="1060" y2="558" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<rect x="40" y="672" width="22" height="16" rx="4" fill="#dbeafe" stroke="#1d4ed8"/><text x="70" y="685" font-size="14" fill="#334155">Deterministic code</text>
+<rect x="330" y="672" width="22" height="16" rx="4" fill="#ede9fe" stroke="#6d28d9"/><text x="360" y="685" font-size="14" fill="#334155">Model call (structured output)</text>
+<rect x="620" y="672" width="22" height="16" rx="4" fill="#fef3c7" stroke="#b45309"/><text x="650" y="685" font-size="14" fill="#334155">Human decision</text>
+<text x="40" y="728" font-size="13" fill="#64748b">Only 3 of 10 boxes call a model. Each has its own prompt version, output schema and eval set.</text>
+</svg>
