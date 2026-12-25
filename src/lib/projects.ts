@@ -2,7 +2,7 @@ export type Project = {
   slug: string;
   name: string;
   tagline: string;
-  /** Crisp recruiter-facing summary for the home carousel. */
+  /** Crisp recruiter-facing summary for the home page. */
   summary?: string;
   /** Search terms recruiters use (AI system design vocabulary). */
   tags?: string[];
@@ -13,6 +13,7 @@ export type Project = {
   built: string[];
   results: string[];
   image?: string;
+  imageAlt?: string;
   repo?: string;
 };
 
@@ -24,7 +25,7 @@ const allProjects: Project[] = [
     summary:
       "A **production security gateway for AI agents**. It sits between agents and their MCP tools, enforces **guardrails** and **human approvals**, blocks **prompt injection**, secret reads and runaway loops, and logs every tool call, for **under 1 ms of overhead**.",
     tags: ["AI security", "Guardrails", "MCP gateway", "Observability"],
-    status: "Private beta",
+    status: "Open source",
     featured: true,
     stack: ["TypeScript", "Node 22", "MCP SDK", "Claude Haiku + Sonnet", "SQLite", "Hono", "React"],
     problem:
@@ -43,6 +44,8 @@ const allProjects: Project[] = [
       "Stopped a looping agent at call 4.",
     ],
     image: "/images/agentoverwatch-dashboard.png",
+    imageAlt: "AgentOverwatch dashboard showing 13 tool calls, 3 blocked, 1 prompt injection caught and 1 loop stopped",
+    repo: "https://github.com/Achyuta2605/AgentOverwatch",
   },
   {
     slug: "tracewarp",
@@ -70,6 +73,7 @@ const allProjects: Project[] = [
       "Found a real regression: an Agent SDK agent on Haiku used its MCP tool in 1 of 6 runs and 5 of 6 answers changed.",
     ],
     image: "/images/tracewarp-report.png",
+    imageAlt: "TraceWarp report for 30 replayed runs: cost down 95 percent, time down 43 percent, no final answers changed",
     repo: "https://github.com/Achyuta2605/TraceWarp",
   },
   {

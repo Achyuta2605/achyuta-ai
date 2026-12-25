@@ -1,27 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { PostCard } from "@/components/Cards";
+import { PageHead } from "@/components/Cards";
+import { JsonLd } from "@/components/JsonLd";
+import { PostList } from "@/components/PostList";
+import { TopicNav } from "@/components/TopicNav";
 import { getPosts } from "@/lib/posts";
-import { topics, type TopicSlug } from "@/lib/site";
+import { breadcrumbs, personRef } from "@/lib/schema";
+import { site, topics } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Writing", description: "Articles on AI agents, enterprise AI adoption and AI security, with sources.", alternates: { canonical: "/blog" } };
+export const metadata: Metadata = { title: "Writing on AI system design and agents", description: "In-depth articles by Achyuta M on AI system design, agents, RAG retrieval, LLM serving and AI security. Every claim links to its source.", alternates: { canonical: "/blog", types: { "application/rss+xml": "/rss.xml" } } };
 
 export default function Blog() {
   const posts = getPosts();
-  const used = (Object.keys(topics) as TopicSlug[]).filter((t) => posts.some((p) => p.topic === t));
   return (
-    <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
-      <h1 className="font-display text-5xl leading-none sm:text-6xl">Writing</h1>
-      <p className="mt-3 max-w-2xl text-muted">Deep dives on how AI works in real companies. Every claim links to its source.</p>
-      {used.map((t) => (
-        <section key={t} className="mt-12">
-          <div className="mb-5 flex items-end justify-between">
-            <div><h2 className="text-xl font-semibold">{topics[t].name}</h2><p className="text-sm text-muted">{topics[t].blurb}</p></div>
-            <Link href={`/blog/topic/${t}`} className="text-sm text-muted hover:text-accent">All →</Link>
-          </div>
-          <div className="grid gap-5 md:grid-cols-3">{posts.filter((p) => p.topic === t).map((p) => <PostCard key={p.slug} p={p} />)}</div>
-        </section>
-      ))}
-    </div>
+    <>
+      <JsonLd data={breadcrumbs(["Writing", "/blog"])} />
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "Blog", name: `${site.name}: writing on AI engineering`, url: `${site.url}/blog`, author: personRef, blogPost: posts.map((p) => ({ "@type": "BlogPosting", headline: p.title, url: `${site.url}/blog/${p.slug}`, datePublished: p.date })) }} />
+      <PageHead title="Writing">How AI works in real companies, in depth. A new article every Monday, Wednesday and Friday.</PageHead>
+      <div className="wrap section !pt-10">
+        <TopicNav />
+        <div className="mt-10"><PostList posts={posts.map((p) => ({ slug: p.slug, title: p.title, description: p.description, date: p.date, topic: p.topic, minutes: p.minutes, find: [p.title, p.description, topics[p.topic]?.name, ...(p.keywords ?? [])].join(" ").toLowerCase() }))} /></div>
+      </div>
+    </>
   );
 }

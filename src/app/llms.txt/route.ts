@@ -19,6 +19,9 @@ ${projects.map((p) => `- [${p.name}](${site.url}/projects/${p.slug}): ${p.taglin
 ## Articles
 ${getPosts().map((p) => `- [${p.title}](${site.url}/blog/${p.slug}): ${p.description}`).join("\n")}
 
+## Questions
+${site.faq.map((f) => `- ${f.q} ${f.a}`).join("\n")}
+
 ## Contact
 ${site.links.linkedin ? `- LinkedIn: ${site.links.linkedin}\n` : ""}- GitHub: ${site.links.github}
 `;
