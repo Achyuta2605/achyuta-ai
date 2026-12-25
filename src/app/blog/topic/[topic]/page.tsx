@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PostCard } from "@/components/Cards";
+import { PageHead, PostRow } from "@/components/Cards";
+import { JsonLd } from "@/components/JsonLd";
+import { TopicNav } from "@/components/TopicNav";
 import { getPosts } from "@/lib/posts";
+import { breadcrumbs } from "@/lib/schema";
 import { topics, type TopicSlug } from "@/lib/site";
 
 type Props = { params: Promise<{ topic: string }> };
@@ -9,8 +12,9 @@ export const dynamicParams = false;
 export function generateStaticParams() { return Object.keys(topics).map((topic) => ({ topic })); }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = topics[(await params).topic as TopicSlug];
-  return t ? { title: t.name, description: t.blurb, alternates: { canonical: `/blog/topic/${(await params).topic}` } } : {};
+  const { topic } = await params;
+  const t = topics[topic as TopicSlug];
+  return t ? { title: `${t.name} articles`, description: `${t.blurb} In-depth, sourced articles by Achyuta M, full-stack AI engineer.`, alternates: { canonical: `/blog/topic/${topic}` } } : {};
 }
 
 export default async function Topic({ params }: Props) {
@@ -19,11 +23,14 @@ export default async function Topic({ params }: Props) {
   if (!t) notFound();
   const posts = getPosts().filter((p) => p.topic === slug);
   return (
-    <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6">
-      <h1 className="font-display text-5xl leading-none sm:text-6xl">{t.name}</h1>
-      <p className="mt-3 text-muted">{t.blurb}</p>
-      <div className="mt-10 grid gap-5 md:grid-cols-3">{posts.map((p) => <PostCard key={p.slug} p={p} />)}</div>
-      {posts.length === 0 && <p className="mt-10 text-muted">Articles coming soon.</p>}
-    </div>
+    <>
+      <JsonLd data={breadcrumbs(["Writing", "/blog"], [t.name, `/blog/topic/${slug}`])} />
+      <PageHead title={t.name}>{t.blurb}</PageHead>
+      <div className="wrap section !pt-10">
+        <TopicNav current={slug} />
+        <ul className="mt-6">{posts.map((p) => <PostRow key={p.slug} p={p} as="h2" />)}</ul>
+        {posts.length === 0 && <p className="mt-10">Articles coming soon.</p>}
+      </div>
+    </>
   );
 }
