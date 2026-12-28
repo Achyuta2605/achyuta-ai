@@ -8,6 +8,7 @@
 @theme {
   --color-stage: #0e4753;
   --color-warm: #ffa37b;
+  --color-mist: #c6dadd;
   --color-ink: #0b2027;
   --color-bg: #ecf0f1;
   --color-surface: #ffffff;
@@ -37,6 +38,7 @@ body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.55; o
   .section { padding-block: clamp(4rem, 9vw, 7.5rem); }
   .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.625rem 1.375rem; font-weight: 600; border-radius: 0.875rem; border: 2px solid var(--color-ink); transition: background-color 150ms, color 150ms; }
   .btn-solid { background: var(--color-ink); color: #fff; }
+  .step-btn { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 0.875rem; background: var(--color-ink); color: #fff; cursor: pointer; }
   .btn-line { color: var(--color-ink); }
   .on-dark .btn { border-color: #fff; }
   .on-dark .btn-solid { background: #fff; color: var(--color-ink); }
@@ -64,6 +66,13 @@ body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.55; o
 .motion-poster img { width: 100%; height: 100%; object-fit: contain; }
 .motion { --room: var(--color-warm); }
 .on-dark .motion { --room: var(--color-stage); }
+.motion-film .motion-poster img { object-fit: cover; }
+.motion-film { --room: var(--color-mist); }
+.motion-film .motion-stage { height: clamp(19rem, 47svh, 27rem); }
+/* The world runs past the frame, so its edges fade instead of being cut. */
+.motion-film .motion-stage > canvas, .motion-film .motion-poster { mask-image: linear-gradient(transparent, #000 9%, #000 93%, transparent); }
+.details > summary { cursor: pointer; list-style: none; }
+.details > summary::-webkit-details-marker { display: none; }
 .motion-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .mg-tag { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 600; font-size: 0.9375rem; line-height: 1; padding: 0.4em 0.65em; border-radius: 0.5rem; will-change: transform; }
 .mg-plain { background: color-mix(in srgb, var(--room) 80%, transparent); }
@@ -71,12 +80,13 @@ body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.55; o
 .mg-go { background: #5ee6a4; color: var(--color-ink); }
 .mg-stop { background: #ff4b33; color: var(--color-ink); }
 .mg-wait { background: #ffc24a; color: var(--color-ink); }
-@media (min-width: 48rem) { .motion-stage { height: clamp(23rem, 60svh, 42rem); } .mg-tag { font-size: 1.0625rem; } }
+@media (min-width: 48rem) { .motion-stage { height: clamp(23rem, 60svh, 42rem); } .mg-tag { font-size: 1.0625rem; } .motion-film .motion-stage { height: clamp(23rem, 56svh, 42rem); } }
 .motion-btn { display: grid; place-items: center; width: 3rem; min-height: 3rem; margin-left: -0.875rem; border-radius: 0.75rem; cursor: pointer; }
 .motion-btn[hidden] { display: none; }
 .motion-beat { display: block; width: 100%; min-height: 3rem; padding-top: 1.25rem; text-align: left; font-weight: 600; line-height: 1.2; cursor: pointer; }
 .motion-track { display: block; height: 4px; margin-bottom: 0.625rem; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 28%, transparent); }
 .motion-track > span { display: block; height: 100%; background: currentColor; transform: scaleX(0); transform-origin: left; }
+.motion-beat[aria-current="step"] .motion-track > span { transform: scaleX(1); }
 
 /* ---------- Articles ---------- */
 .prose-article { color: var(--color-body); font-size: 1.125rem; line-height: 1.7; overflow-wrap: break-word; }

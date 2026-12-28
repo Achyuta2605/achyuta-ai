@@ -13,7 +13,8 @@ export function createPlayer(canvas: HTMLCanvasElement, layer: HTMLElement, def:
   const sun = new THREE.DirectionalLight("#ffffff", 1.75);
   sun.position.set(def.from[0] * 0.15 - 3, 15, 7); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 40 });
+  const reach = def.reach ?? 15;
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach * 0.87, bottom: -reach * 0.87, near: 1 - (reach - 15), far: 40 + (reach - 15) });
   scene.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: opts.shadow, opacity: 0.34 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);

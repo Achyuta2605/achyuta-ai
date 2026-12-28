@@ -63,12 +63,12 @@ export default function Home() {
         </article>
       </section>
 
-      <section id="abilities" className="section">
+      <section id="abilities" className="bg-mist pb-16 pt-12 lg:pb-20 lg:pt-16">
         <div className="wrap">
           <h2 className="display h1">My Abilities</h2>
-          <p className="lead mt-5 max-w-[44ch] text-body">How I take a company from &ldquo;we want AI&rdquo; to <span className="font-semibold text-ink">AI agents running in production</span>.</p>
-          <Abilities items={abilities} outcome={outcome} />
+          <p className="lead relative z-10 mt-4 max-w-[44ch]">How I take a company from &ldquo;we want AI&rdquo; to <span className="font-semibold">AI agents running in production</span>.</p>
         </div>
+        <Abilities items={abilities} outcome={outcome} />
       </section>
     </>
   );
