@@ -1,60 +1,75 @@
-import { Abilities } from "@/components/Abilities";
-import { ProjectCarousel, type Slide } from "@/components/ProjectCarousel";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Abilities } from "@/components/Abilities";
+import { Highlight } from "@/components/Highlight";
 import { JsonLd } from "@/components/JsonLd";
-import { plain } from "@/components/Highlight";
+import { ProjectMotion } from "@/components/ProjectMotion";
 import { abilities, outcome } from "@/lib/abilities";
-import { site } from "@/lib/site";
+import { getPosts } from "@/lib/posts";
 import { projects } from "@/lib/projects";
-
-// PLACEHOLDER: until Achyuta sends the final project list, show the built
-// projects plus one "next build" slide so the layout with 3 dots is visible.
-const upcoming: Slide = { slug: "next-build", name: "Next build", summary: "My next production AI system is in progress. It lands here when it ships.", tags: [] };
+import { person, projectSchema } from "@/lib/schema";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { absolute: `${site.name} | Full-stack AI Engineer: production AI agents, RAG, guardrails, LLM evals` },
   description: "Achyuta M is a full-stack AI engineer who designs and ships production AI agents end to end: RAG, model routing, guardrails, LLM evaluation, latency, cost and monitoring.",
-  alternates: { canonical: "/" },
+  alternates: { canonical: "/", types: { "application/rss+xml": "/rss.xml" } },
 };
 
+// PLACEHOLDER: stays until Achyuta sends the final project list.
+const upcoming = { slug: "next-build", name: "Next build", summary: "My next production AI system is in progress. It lands here when it ships." };
+
+/** Each project has its own room. The first one shares its room with the page heading. */
+const rooms: Record<string, string> = { agentoverwatch: "on-dark bg-stage text-white", tracewarp: "bg-warm" };
+
 export default function Home() {
-  const slides: Slide[] = [
-    ...projects.filter((p) => p.featured).map((p) => ({ slug: p.slug, name: p.name, summary: p.summary ?? p.tagline, tags: p.tags ?? [], href: `/projects/${p.slug}` })),
-    upcoming,
-  ];
-
+  const featured = projects.filter((p) => p.featured);
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6">
-      <JsonLd data={{
-        "@context": "https://schema.org",
-        "@type": "ProfilePage",
-        url: site.url,
-        name: `${site.name}, ${site.tagline}`,
-        mainEntity: {
-          "@type": "Person",
-          name: site.name,
-          jobTitle: site.tagline,
-          description: site.headline,
-          url: site.url,
-          sameAs: [site.links.linkedin, site.links.github].filter(Boolean),
-          knowsAbout: [...abilities.map((a) => a.skill), ...site.skills],
-          owns: projects.map((p) => ({ "@type": "SoftwareSourceCode", name: p.name, description: plain(p.summary ?? p.tagline), url: `${site.url}/projects/${p.slug}`, codeRepository: p.repo })),
-        },
-      }} />
-      <section className="enter pb-10 pt-12 text-center sm:pb-12 sm:pt-16">
-        <h1 className="font-display text-3xl leading-none text-fg/90 sm:text-4xl"><span className="sr-only">{site.name}, </span>{site.tagline}</h1>
-        <p className="mx-auto mt-4 max-w-4xl font-display text-5xl leading-[1.02] tracking-[-0.01em] text-balance sm:text-7xl lg:text-8xl">Work I am most proud of…</p>
+    <>
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "ProfilePage", url: site.url, name: `${site.name}, ${site.tagline}`, dateModified: getPosts()[0]?.date, mainEntity: { ...person, knowsAbout: [...abilities.map((a) => a.skill), ...site.skills] }, hasPart: projects.map(projectSchema) }} />
+
+      <div className="on-dark bg-stage text-white">
+        <div className="wrap pt-7 sm:pt-10">
+          <h1 className="text-[clamp(1.25rem,2.2vw,1.75rem)] font-medium leading-tight"><span className="sr-only">{site.name}, </span>{site.tagline}</h1>
+          <p className="display mt-2 text-[clamp(2.5rem,7vw,5.75rem)]">Work I am most proud of…</p>
+        </div>
+      </div>
+
+      <section id="work" aria-label="My best work">
+        {featured.map((p, i) => (
+          <article key={p.slug} className={rooms[p.slug] ?? "bg-bg"}>
+            <ProjectMotion slug={p.slug} priority={i === 0} className={i ? "pt-10" : ""} />
+            <div className="wrap grid gap-x-14 gap-y-5 pb-16 pt-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pb-24 lg:pt-14">
+              <div>
+                <h2 className="display text-[clamp(2.125rem,1.3rem+3.4vw,3.75rem)]">{p.name}</h2>
+                <Link href={`/projects/${p.slug}`} aria-label={`View project: ${p.name}`} className="btn btn-solid mt-6 max-lg:hidden">View project</Link>
+              </div>
+              <div>
+                <p className="lead max-w-[58ch]"><Highlight text={p.summary ?? p.tagline} className="font-semibold" /></p>
+                {p.tags && <ul aria-label="Skills shown" className="mt-5 flex flex-wrap gap-2">{p.tags.map((t) => <li key={t} className="chip">{t}</li>)}</ul>}
+                <Link href={`/projects/${p.slug}`} aria-label={`View project: ${p.name}`} className="btn btn-solid mt-7 lg:hidden">View project</Link>
+              </div>
+            </div>
+          </article>
+        ))}
+        <article className="on-dark bg-ink text-white">
+          <div className="wrap grid items-center gap-x-14 pb-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pb-0">
+            <div className="max-lg:order-2">
+              <h2 className="display h1">{upcoming.name}</h2>
+              <p className="lead mt-5 max-w-[34ch]">{upcoming.summary}</p>
+            </div>
+            <ProjectMotion slug={upcoming.slug} />
+          </div>
+        </article>
       </section>
 
-      <section id="work" aria-label="My best work" className="scroll-mt-20 pb-24">
-        <ProjectCarousel slides={slides} />
+      <section id="abilities" className="section">
+        <div className="wrap">
+          <h2 className="display h1">My Abilities</h2>
+          <p className="lead mt-5 max-w-[44ch] text-body">How I take a company from &ldquo;we want AI&rdquo; to <span className="font-semibold text-ink">AI agents running in production</span>.</p>
+          <Abilities items={abilities} outcome={outcome} />
+        </div>
       </section>
-
-      <section id="abilities" className="scroll-mt-20 border-t border-line pt-20 sm:pt-28">
-        <h2 className="text-center font-display text-5xl leading-none sm:text-6xl">My Abilities</h2>
-        <p className="mx-auto mt-5 max-w-xl text-center text-muted">How I take a company from &ldquo;we want AI&rdquo; to <span className="text-fg">AI agents running in production</span>.</p>
-        <Abilities items={abilities} outcome={outcome} />
-      </section>
-    </div>
+    </>
   );
 }

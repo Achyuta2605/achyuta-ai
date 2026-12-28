@@ -13,6 +13,7 @@ export type Project = {
   built: string[];
   results: string[];
   image?: string;
+  imageAlt?: string;
   repo?: string;
 };
 
@@ -43,6 +44,7 @@ const allProjects: Project[] = [
       "Stopped a looping agent at call 4.",
     ],
     image: "/images/agentoverwatch-dashboard.png",
+    imageAlt: "AgentOverwatch dashboard showing 13 tool calls, 3 blocked, 1 prompt injection caught and 1 loop stopped",
   },
   {
     slug: "tracewarp",
@@ -70,6 +72,7 @@ const allProjects: Project[] = [
       "Found a real regression: an Agent SDK agent on Haiku used its MCP tool in 1 of 6 runs and 5 of 6 answers changed.",
     ],
     image: "/images/tracewarp-report.png",
+    imageAlt: "TraceWarp report for 30 replayed runs: cost down 95 percent, time down 43 percent, no final answers changed",
     repo: "https://github.com/Achyuta2605/TraceWarp",
   },
   {
