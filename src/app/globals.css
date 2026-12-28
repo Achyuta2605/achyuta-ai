@@ -68,7 +68,9 @@ body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.55; o
 .on-dark .motion { --room: var(--color-stage); }
 .motion-film .motion-poster img { object-fit: cover; }
 .motion-film { --room: var(--color-mist); }
-.motion-film .motion-stage { height: clamp(20rem, 50svh, 28rem); }
+.motion-film .motion-stage { height: clamp(19rem, 47svh, 27rem); }
+/* The world runs past the frame, so its edges fade instead of being cut. */
+.motion-film .motion-stage > canvas, .motion-film .motion-poster { mask-image: linear-gradient(transparent, #000 9%, #000 93%, transparent); }
 .details > summary { cursor: pointer; list-style: none; }
 .details > summary::-webkit-details-marker { display: none; }
 .motion-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -78,7 +80,7 @@ body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.55; o
 .mg-go { background: #5ee6a4; color: var(--color-ink); }
 .mg-stop { background: #ff4b33; color: var(--color-ink); }
 .mg-wait { background: #ffc24a; color: var(--color-ink); }
-@media (min-width: 48rem) { .motion-stage { height: clamp(23rem, 60svh, 42rem); } .mg-tag { font-size: 1.0625rem; } .motion-film .motion-stage { height: clamp(24rem, 58svh, 42rem); } }
+@media (min-width: 48rem) { .motion-stage { height: clamp(23rem, 60svh, 42rem); } .mg-tag { font-size: 1.0625rem; } .motion-film .motion-stage { height: clamp(23rem, 56svh, 42rem); } }
 .motion-btn { display: grid; place-items: center; width: 3rem; min-height: 3rem; margin-left: -0.875rem; border-radius: 0.75rem; cursor: pointer; }
 .motion-btn[hidden] { display: none; }
 .motion-beat { display: block; width: 100%; min-height: 3rem; padding-top: 1.25rem; text-align: left; font-weight: 600; line-height: 1.2; cursor: pointer; }

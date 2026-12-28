@@ -23,7 +23,7 @@ export function Abilities({ items, outcome }: { items: Ability[]; outcome: { tit
   const steps = [...items.map((a) => ({ title: a.title, skill: a.skill, proof: a.proof })), { title: outcome.title, skill: undefined, proof: undefined }];
   const picture = still ? beat : 0;
   return (
-    <div data-slug="abilities" className="motion motion-film -mt-6 lg:-mt-10">
+    <div data-slug="abilities" className="motion motion-film mt-2">
       <div ref={wrap} role="img" aria-label={film.alt} className="motion-stage">
         <picture className={`motion-poster ${ready ? "opacity-0" : ""}`}>
           <source media="(min-width: 1024px)" srcSet={`/motion/abilities-${picture + 1}-wide.webp`} />
