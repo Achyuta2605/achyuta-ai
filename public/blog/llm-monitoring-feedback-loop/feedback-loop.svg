@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1200 800" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="800" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">The production feedback loop for an LLM system</text>
+<text x="40" y="78" font-size="15" fill="#475569">Deploy, observe, improve, redeploy. Every arrow carries a version ID so a regression can be traced to one change.</text>
+
+<!-- DEPLOY -->
+<rect x="40" y="110" width="340" height="250" rx="14" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.6"/>
+<text x="60" y="142" font-size="13" font-weight="700" fill="#6d28d9" letter-spacing="1">1 · DEPLOY</text>
+<text x="60" y="170" font-size="18" font-weight="700" fill="#4c1d95">Release manifest v42</text>
+<rect x="60" y="186" width="300" height="156" rx="8" fill="#ffffff" stroke="#c4b5fd"/>
+<text x="76" y="210" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">model: claude-sonnet-4-6</text>
+<text x="76" y="232" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">prompt: triage@sha 9f2c1e</text>
+<text x="76" y="254" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">index: kb-2026-12-27</text>
+<text x="76" y="276" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">tools: schema v7</text>
+<text x="76" y="298" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">guardrails: policy v3</text>
+<text x="76" y="320" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">canary: 5% of traffic</text>
+
+<!-- OBSERVE -->
+<rect x="440" y="110" width="720" height="250" rx="14" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/>
+<text x="460" y="142" font-size="13" font-weight="700" fill="#1d4ed8" letter-spacing="1">2 · OBSERVE</text>
+<text x="460" y="170" font-size="18" font-weight="700" fill="#1e3a8a">One trace per request, every span tagged with release v42</text>
+<rect x="460" y="186" width="160" height="156" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+<text x="540" y="210" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">System metrics</text>
+<text x="474" y="236" font-size="12.5" fill="#334155">p50/p95 latency</text>
+<text x="474" y="256" font-size="12.5" fill="#334155">errors, 429s, timeouts</text>
+<text x="474" y="276" font-size="12.5" fill="#334155">tokens, cache reads</text>
+<text x="474" y="296" font-size="12.5" fill="#334155">cost per request</text>
+<text x="474" y="316" font-size="12.5" fill="#334155">fallback rate</text>
+<rect x="634" y="186" width="160" height="156" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+<text x="714" y="210" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Online evals</text>
+<text x="648" y="236" font-size="12.5" fill="#334155">code checks on 100%</text>
+<text x="648" y="256" font-size="12.5" fill="#334155">(schema, citations,</text>
+<text x="648" y="276" font-size="12.5" fill="#334155">odd characters)</text>
+<text x="648" y="296" font-size="12.5" fill="#334155">LLM judge on a 1-5%</text>
+<text x="648" y="316" font-size="12.5" fill="#334155">sample, pass/fail</text>
+<rect x="808" y="186" width="160" height="156" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+<text x="888" y="210" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Explicit feedback</text>
+<text x="822" y="236" font-size="12.5" fill="#334155">thumbs up/down</text>
+<text x="822" y="256" font-size="12.5" fill="#334155">written comments</text>
+<text x="822" y="276" font-size="12.5" fill="#334155">bug reports</text>
+<text x="822" y="304" font-size="12.5" font-style="italic" fill="#64748b">sparse, skewed to</text>
+<text x="822" y="322" font-size="12.5" font-style="italic" fill="#64748b">extremes</text>
+<rect x="982" y="186" width="160" height="156" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+<text x="1062" y="210" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Implicit feedback</text>
+<text x="996" y="236" font-size="12.5" fill="#334155">accept / edit / copy</text>
+<text x="996" y="256" font-size="12.5" fill="#334155">retry, rephrase</text>
+<text x="996" y="276" font-size="12.5" fill="#334155">escalate to human</text>
+<text x="996" y="296" font-size="12.5" fill="#334155">abandon session</text>
+<text x="996" y="316" font-size="12.5" fill="#334155">downstream outcome</text>
+
+<!-- IMPROVE -->
+<rect x="440" y="440" width="720" height="300" rx="14" fill="#fef9c3" stroke="#a16207" stroke-width="1.6"/>
+<text x="460" y="472" font-size="13" font-weight="700" fill="#a16207" letter-spacing="1">3 · IMPROVE</text>
+<rect x="460" y="490" width="200" height="110" rx="8" fill="#ffffff" stroke="#fcd34d"/>
+<text x="560" y="516" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Triage queue</text>
+<text x="474" y="542" font-size="12.5" fill="#334155">failed checks, thumbs-down,</text>
+<text x="474" y="562" font-size="12.5" fill="#334155">retries, escalations, plus</text>
+<text x="474" y="582" font-size="12.5" fill="#334155">a random weekly sample</text>
+<rect x="700" y="490" width="200" height="110" rx="8" fill="#ffffff" stroke="#fcd34d"/>
+<text x="800" y="516" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Error analysis</text>
+<text x="714" y="542" font-size="12.5" fill="#334155">read traces, write notes,</text>
+<text x="714" y="562" font-size="12.5" fill="#334155">group into failure modes,</text>
+<text x="714" y="582" font-size="12.5" fill="#334155">count each mode</text>
+<rect x="940" y="490" width="200" height="110" rx="8" fill="#ffffff" stroke="#fcd34d"/>
+<text x="1040" y="516" font-size="14" font-weight="700" text-anchor="middle" fill="#0f172a">Eval dataset</text>
+<text x="954" y="542" font-size="12.5" fill="#334155">regression suite (~100%)</text>
+<text x="954" y="562" font-size="12.5" fill="#334155">capability suite (low,</text>
+<text x="954" y="582" font-size="12.5" fill="#334155">room to climb)</text>
+<rect x="460" y="620" width="680" height="100" rx="8" fill="#ffffff" stroke="#fcd34d"/>
+<text x="480" y="648" font-size="14" font-weight="700" fill="#0f172a">Change one thing, then gate it offline</text>
+<text x="480" y="674" font-size="12.5" fill="#334155">prompt edit, retrieval fix, new model ID or tool schema → run regression and capability suites</text>
+<text x="480" y="698" font-size="12.5" fill="#334155">→ replay recorded traces → read a sample of transcripts → only then build release v43</text>
+<path d="M660,545 L698,545" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M900,545 L938,545" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M1040,600 L1040,618" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<!-- REDEPLOY -->
+<rect x="40" y="440" width="340" height="300" rx="14" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+<text x="60" y="472" font-size="13" font-weight="700" fill="#15803d" letter-spacing="1">4 · REDEPLOY</text>
+<text x="60" y="500" font-size="18" font-weight="700" fill="#14532d">Release v43, staged</text>
+<text x="60" y="532" font-size="14" fill="#1f2937">1. Shadow: run on copied traffic,</text>
+<text x="80" y="552" font-size="14" fill="#1f2937">compare, show nothing to users</text>
+<text x="60" y="582" font-size="14" fill="#1f2937">2. Canary: 1-5% of users,</text>
+<text x="80" y="602" font-size="14" fill="#1f2937">auto-rollback on metric breach</text>
+<text x="60" y="632" font-size="14" fill="#1f2937">3. A/B test when traffic allows</text>
+<text x="60" y="662" font-size="14" fill="#1f2937">4. Human sign-off on behaviour,</text>
+<text x="80" y="682" font-size="14" fill="#1f2937">not only on the numbers</text>
+<text x="60" y="716" font-size="13" font-style="italic" fill="#15803d">Keep v42 one switch away</text>
+
+<!-- loop arrows -->
+<path d="M382,235 L436,235" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M800,362 L800,436" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+<text x="812" y="405" font-size="13" fill="#475569">flagged traces + samples</text>
+<path d="M458,670 L384,670" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+<path d="M210,438 L210,364" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+<text x="222" y="405" font-size="13" fill="#475569">promote v43</text>
+</svg>

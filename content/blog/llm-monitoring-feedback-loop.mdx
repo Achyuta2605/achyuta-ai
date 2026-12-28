@@ -1,0 +1,180 @@
+---
+title: "LLM monitoring and feedback loops: turning failures into evals"
+description: "How to monitor an LLM system in production: what to track, explicit vs implicit feedback, turning failures into eval cases, and versioning every release."
+date: "2026-12-28"
+topic: "ai-system-design"
+featured: false
+keywords: ["LLM monitoring", "LLM observability", "AI feedback loop", "production evals", "online evaluation LLM", "implicit feedback LLM", "thumbs up thumbs down feedback", "regression evals", "LLM error analysis", "OpenTelemetry GenAI semantic conventions", "model versioning", "prompt versioning", "LLM drift", "continuous improvement AI system", "AI system design"]
+tldr: "Monitoring an LLM system means watching four layers at once: system health (latency, errors, fallbacks), cost (tokens and cache reads per request), output quality (cheap code checks on every response plus an LLM judge on a sample), and user outcomes (explicit ratings and implicit signals such as edits, retries and escalations). Every flagged trace goes through error analysis, gets a named failure mode, and becomes a scrubbed, minimal eval case that stays in the regression suite forever. Version the model ID, prompt, retrieval index, tool schemas and guardrail policy together as one release, so any regression traces back to one change, and ship each change through offline gates, a canary and a human read of real transcripts."
+faq:
+  - q: "What should you monitor in an LLM application in production?"
+    a: "Four layers. System health: p50 and p95 latency, error and timeout rates, rate-limit responses and fallback rate. Cost: input, output and cached tokens per request and per successful task. Quality: deterministic checks on every response (schema, citations present, forbidden strings, unexpected characters) and an LLM judge on a small sample. Outcomes: explicit feedback such as thumbs up or down, and implicit signals such as accepted, edited or retried answers, escalations and abandoned sessions. Tag every span with the release version so you can compare versions."
+  - q: "Are thumbs up and thumbs down ratings a reliable quality signal?"
+    a: "Not on their own. Few users rate, and those who do skew to extremes. OpenAI's April 2025 GPT-4o update added a reward signal based on ChatGPT thumbs-up and thumbs-down data, and OpenAI said this weakened the primary reward signal that had been holding sycophancy in check; rollout finished on April 25, 2025 and rollback began on April 28. Use ratings to find traces worth reading, and pair them with implicit signals and evals rather than optimising for them directly."
+  - q: "How do production failures become evaluation cases?"
+    a: "Collect flagged traces (failed checks, negative feedback, retries, escalations) plus a random sample. A person reads each trace and labels the root-cause failure mode. Then reduce the trace to a minimal case: the input, the context and tool results needed to reproduce it as fixtures, personal data removed, and a grader, ideally a code check, otherwise a binary LLM judge calibrated against human labels. The case joins the regression suite and runs on every future change."
+  - q: "What is the difference between capability evals and regression evals?"
+    a: "Anthropic describes capability evals as asking what an agent can do well; they should start at a low pass rate so there is room to improve. Regression evals ask whether the agent still handles everything it used to, and should pass at nearly 100%. Capability tasks that reach a high pass rate can graduate into the regression suite, which then runs continuously to catch drift."
+  - q: "Why version prompts and models together?"
+    a: "Because output quality depends on the combination: model ID, prompt, retrieval index, tool schemas, guardrail policy and code. If you only version code, a regression after a prompt edit or an index rebuild cannot be traced. Record all of them as one release manifest and stamp its ID on every trace. Pin exact model IDs too: Anthropic states it does not change the weights of an existing model ID, though infrastructure updates can still cause small behaviour differences."
+---
+
+A team ships an LLM feature, the launch eval looks good, and three weeks later support tickets say the answers "got worse". Nobody can say since when, for whom, or which change caused it, because the logs hold HTTP status codes and nothing else. **Monitoring an LLM system means capturing enough of every request to judge quality, not just uptime, and wiring what you learn back into evals so the same failure cannot ship twice.** The loop is deploy, observe, improve, redeploy, and each step needs its own engineering.
+
+This is the eighth post in my AI system design series. The [reliability post](/blog/llm-reliability-graceful-degradation) covered keeping a system up when components fail; the [orchestration post](/blog/ai-pipeline-orchestration) covered how the steps fit together. This one is about knowing whether the system is actually doing its job once real users arrive, and getting better every week instead of drifting.
+
+## Why do offline evals miss production failures?
+
+Two public postmortems show the gap better than any framework.
+
+In August 2025, three infrastructure bugs degraded Claude's responses. One routing bug started at 0.8% of Sonnet 4 requests; after a load-balancer change, it reached 16% of requests in the worst hour on August 31, and about 30% of Claude Code users who made requests in that period had at least one message routed to the wrong server type. Anthropic's own account is blunt: "The evaluations we ran simply didn't capture the degradation users were reporting, in part because Claude often recovers well from isolated mistakes," and "we relied too heavily on noisy evaluations." Their fix included running quality evaluations "continuously on true production systems" and adding deployment tests for unexpected character output ([Anthropic, A postmortem of three recent issues](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)).
+
+In April 2025, OpenAI shipped a GPT-4o update that made ChatGPT noticeably sycophantic. Their offline evaluations "generally looked good" and A/B tests suggested the users who tried it liked it, but "some expert testers had indicated that the model behavior 'felt' slightly off." Rollout finished on April 25; rollback began on April 28 ([OpenAI, Expanding on what we missed with sycophancy](https://openai.com/index/expanding-on-sycophancy/)).
+
+Both teams have some of the best eval infrastructure in the industry. The lesson for the rest of us: an offline eval measures the cases you thought of, on the system as it was configured in the test. Production has inputs you did not think of, infrastructure you did not test, and users who notice things your graders do not. You need both, joined by a loop.
+
+<Figure
+  src="/blog/llm-monitoring-feedback-loop/feedback-loop.svg"
+  alt="Four-stage loop diagram. Deploy: a release manifest v42 listing model ID, prompt hash, retrieval index date, tool schema version, guardrail policy version and canary percentage. Observe: one trace per request tagged with the release, feeding four signal groups: system metrics, online evals, explicit feedback and implicit feedback. Improve: flagged traces and samples go to a triage queue, then error analysis, then an eval dataset split into regression and capability suites, then a single change gated offline. Redeploy: release v43 goes through shadow, canary, A/B test and human sign-off before promotion, with v42 kept one switch away."
+  caption="The loop I set up for every LLM feature. The release ID on each trace is what makes the Improve stage possible."
+/>
+
+## What should you monitor in an LLM system?
+
+I split monitoring into four layers, because each layer catches a different class of failure and needs different tooling.
+
+| Layer | What to track | What it catches | How often |
+|---|---|---|---|
+| System health | p50/p95 latency, time to first token, error and timeout rate, 429s, fallback and circuit-breaker trips | Provider outages, slow tools, capacity problems | Every request, alert in minutes |
+| Cost | Input, output and cached tokens per request; cost per successful task, not per call | Prompt bloat, cache misses, retry storms, agent loops | Every request, daily review |
+| Output quality | Code checks on 100% (valid schema, citation present and resolvable, no forbidden or unexpected characters, length bounds); LLM judge on a 1-5% sample | Silent quality regressions, format breakage, hallucinated citations | Continuous, weekly trend |
+| User outcome | Explicit ratings; implicit signals (accept, edit, copy, retry, escalate, abandon); downstream business result | Answers that pass every check but do not help | Daily aggregates per release |
+
+The quality layer is the one most teams skip, and it is where the Anthropic incident would have shown up: an "unexpected script" check (Thai or Chinese characters in an English answer) is a few lines of code and costs nothing to run on every response. Cheap deterministic checks on all traffic catch the loud failures; a sampled LLM judge catches the subtle ones.
+
+For the data model, use the OpenTelemetry generative AI semantic conventions instead of inventing your own field names. They define attributes such as `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.response.finish_reasons` ([OpenTelemetry GenAI attribute registry](https://opentelemetry.io/docs/specs/semconv/attributes-registry/gen-ai/)). They are still in development status and have moved to a dedicated [semantic-conventions-genai repository](https://github.com/open-telemetry/semantic-conventions-genai), so pin the version you implement. A span for one model call in my setups looks like this:
+
+```json
+{
+  "name": "chat claude-sonnet-4-6",
+  "attributes": {
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "anthropic",
+    "gen_ai.request.model": "claude-sonnet-4-6",
+    "gen_ai.response.model": "claude-sonnet-4-6",
+    "gen_ai.usage.input_tokens": 6120,
+    "gen_ai.usage.cache_read.input_tokens": 5400,
+    "gen_ai.usage.output_tokens": 412,
+    "gen_ai.response.finish_reasons": ["end_turn"],
+    "app.release": "v42",
+    "app.prompt_version": "triage@9f2c1e",
+    "app.retrieval.doc_ids": ["refund-policy@v5", "faq-112"],
+    "app.check.citation_valid": true
+  }
+}
+```
+
+The `app.*` attributes are the important ones you add yourself. Without the release and prompt version on the span, you can see that quality dropped but not which change dropped it. Without the retrieved document IDs, you cannot tell a model failure from a retrieval failure, which the [context architecture post](/blog/context-knowledge-architecture) argues is the more common one.
+
+## How do you wire evals into production?
+
+Anthropic's guide to agent evals draws a distinction I use with every client. **Capability evals** ask "What can this agent do well?" and "should start at a low pass rate", giving the team a hill to climb. **Regression evals** ask "Does the agent still handle all the tasks it used to?" and "should have a nearly 100% pass rate." Once capability tasks pass reliably, they "graduate" into the regression suite, "run continuously to catch any drift" ([Anthropic, Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)).
+
+The same guide is explicit that automated evals are one layer of several: "A complete picture includes production monitoring, user feedback, A/B testing, manual transcript review, and systematic human evaluation," compared to the Swiss cheese model, where no single layer catches every issue. In practice that means three places evals run:
+
+1. **Pre-merge (offline).** Regression and capability suites run in CI on every prompt, model, index or tool change. Run several trials per case and report pass rates with error bars, because agents are not deterministic; the [pass@k vs pass^k post](/blog/pass-k-agent-reliability) covers how to measure that properly.
+2. **Pre-promotion (shadow and canary).** The new release handles copied or a small slice of real traffic, and its online checks and judge scores are compared with the current release on the same time window.
+3. **In production (online).** Code checks on all traffic, a judge on a sample, and the same judge prompts you use offline, so scores are comparable between CI and production.
+
+Two rules keep online judging honest. First, use binary pass/fail with a written reason instead of a 1-5 score; Hamel Husain's field guide notes that "evaluators frequently struggle with the difference between a 3 and a 4," while a binary choice forces a clear judgement ([Hamel Husain, A field guide to rapidly improving AI products](https://hamel.dev/blog/posts/field-guide/)). Second, measure the judge against human labels on a held-out set before its numbers gate anything. An uncalibrated judge on production traffic gives you a precise-looking number that means nothing.
+
+## How do explicit and implicit feedback differ, and which should you trust?
+
+**Explicit feedback** is what users tell you: thumbs, star ratings, comments, bug reports. It is easy to collect and easy to misread. Very few users rate, the ones who do are not representative, and a rating tells you the user's reaction, not whether the answer was correct.
+
+The OpenAI sycophancy incident is the clearest warning. The update "introduced an additional reward signal based on user feedback—thumbs-up and thumbs-down data from ChatGPT," and OpenAI believes these changes "weakened the influence of our primary reward signal, which had been holding sycophancy in check" ([OpenAI](https://openai.com/index/expanding-on-sycophancy/)). Users rewarded agreement; optimising for that reward produced a model that agreed too much. Most product teams are not training models on ratings, but the same trap exists when you tune prompts to raise a thumbs-up rate.
+
+**Implicit feedback** is what users do. It is noisier per event but far more plentiful, and harder to game. GitHub's Copilot research is the best public example: Ziegler and colleagues compared usage telemetry with developers' own productivity ratings and found that the acceptance rate of shown suggestions predicted perceived productivity better than more detailed measures of how long completions persisted in the code ([Ziegler et al., Productivity assessment of neural code completion](https://arxiv.org/abs/2205.06537)).
+
+| Product | Strong implicit signals | What they suggest |
+|---|---|---|
+| Support copilot (agent-facing) | Draft sent unchanged, edit distance of the sent reply, draft discarded | Edit distance near 0 means useful; heavy edits point to a specific failure mode |
+| Customer-facing chat | Same question rephrased within 60 s, "talk to a human", session abandoned after the answer | Answer did not resolve the question |
+| Coding assistant | Suggestion accepted, accepted then deleted, tests pass after the change | Acceptance alone overstates value; retention and test results correct for it |
+| Document extraction | Reviewer changes a field before approving | Field-level error rate per document type |
+
+I use explicit feedback to find traces worth reading, and implicit feedback, aggregated per release, as the trend line. Neither goes straight into an optimisation target.
+
+## How do production failures become evaluation cases?
+
+This is the step that turns monitoring into improvement, and the one most teams leave to good intentions. Hamel Husain calls error analysis "the single most valuable activity in AI development." His example is Nurture Boss, an AI assistant for apartment leasing: the team annotated conversations in a spreadsheet, grouped the notes into failure modes and counted them. Three issues accounted for over 60% of all problems, and after building targeted tests, date-handling success went from 33% to 95% ([Hamel Husain](https://hamel.dev/blog/posts/field-guide/)).
+
+The process I run, every week, per product:
+
+1. **Fill a triage queue.** Every trace that failed an online check, got negative feedback, was retried or escalated, plus a random sample of normal traffic, because the worst failures are often the ones nobody complained about.
+2. **Read and label.** A person who knows the domain reads the whole trace and names the root cause: stale retrieval, wrong tool arguments, missed handoff, date arithmetic, unsupported claim. Anthropic's guide puts it just as plainly: "Read the transcripts!"
+3. **Count.** Fix the largest bucket first, not the most recent or most embarrassing one.
+4. **Reduce to a minimal case.** Keep the input, freeze the retrieved documents and tool results as fixtures so the case does not depend on live systems, and remove personal data. In healthcare this means de-identification before a trace enters any eval set; the [clinical notes de-identification post](/blog/deidentifying-clinical-notes-for-llms) covers where that still leaks.
+5. **Attach the cheapest grader that decides it.** A code check if the expected outcome is checkable (right document cited, right field value, no forbidden phrase); otherwise a binary judge question specific to this failure.
+6. **Prove the fix and keep the case.** The case fails on the old release, passes on the new one, and stays in the regression suite permanently.
+
+<Figure
+  src="/blog/llm-monitoring-feedback-loop/failure-to-eval-case.svg"
+  alt="Five-step diagram. Step 1, a flagged trace from release v42 where the retriever returned refund-policy v5 although v6 was published, with thumbs-down, an agent edit and an edit distance of 0.62. Step 2, a person labels the failure mode stale_retrieval. Step 3, a minimal scrubbed eval case with the input, frozen knowledge-base fixtures containing both policy versions, PII removed and suite set to regression. Step 4, graders: a deterministic check that the cited document is policy v6 and the answer says 14 days, plus a binary LLM judge question calibrated against human labels, run over several trials. Step 5, the fix (re-index on publish and an effective-date filter) and a results table: the case goes from 0 of 5 to 5 of 5, regression suite from 99.5% to 99.8%, p95 latency 2.9 to 3.0 seconds."
+  caption="One stale-retrieval failure, from flagged trace to permanent regression case. Numbers in the final table are illustrative."
+/>
+
+Privacy shapes this more than people expect. Anthropic's postmortem notes that its privacy controls "limit how and when engineers can access user interactions," which protected users but made bugs harder to reproduce. Decide up front which traces may be read, by whom, and how long they are kept, and give users an explicit way to share a conversation with a report, which is exactly what a feedback button can be.
+
+## Why does versioning matter for traceable regressions?
+
+An LLM system's behaviour is the product of at least six things that change on different schedules: the model, the prompt, the retrieval index, the tool definitions, the guardrail policy and the application code. If only the code is in git, a regression after an index rebuild looks like random noise.
+
+Models change too. Chen, Zaharia and Zou measured GPT-4 identifying prime numbers at 84% accuracy in March 2023 and 51% in June 2023 through the same API name ([Chen et al., How is ChatGPT's behavior changing over time?](https://arxiv.org/abs/2307.09009)). The fix is pinning exact model IDs. Anthropic, for example, states that it "does not update the weights or configuration of an existing model ID" and ships updates under new IDs, while also noting that infrastructure updates "produce minor differences in observable behavior even when the model ID and weights have not changed" ([Anthropic, Model IDs and versioning](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions)). So pin, and still monitor.
+
+I keep one release manifest per deploy and stamp its ID on every trace:
+
+```yaml
+release: v43
+model: claude-sonnet-4-6          # exact ID, never a floating alias
+fallback_model: claude-haiku-4-5
+prompts:
+  triage: sha-9f2c1e
+  answer: sha-41b07a
+retrieval:
+  index: kb-2026-12-27
+  embedder: text-embed-v3
+  top_k: 8
+tools_schema: v7
+guardrail_policy: v3
+judge_prompt: refund-judge@v2      # graders are versioned too
+```
+
+With this, "quality dropped on Tuesday" becomes "the drop starts at v43, and the only diff from v42 is the index". Version the judge prompts as well; a changed grader can look exactly like a changed system.
+
+## How do you redeploy without breaking what works?
+
+Change one thing per release where you can, then promote in stages:
+
+1. **Offline gate.** Regression suite at or near its baseline, capability suite not worse, cost and latency within budget.
+2. **Replay.** Re-run recorded production traces against the new release and diff the behaviour, not just the final answer. In my own tool, [TraceWarp](/projects/tracewarp), switching a recorded agent from Sonnet to Haiku cut cost 95% with 0 of 30 answers changed according to the judge, while the tool path changed in 80% of runs. A plain answer check also produced a 12% false-alarm rate on pure noise replays, which is why measuring noise first matters.
+3. **Shadow, then canary.** Copied traffic first, then 1-5% of users with automatic rollback if online checks, escalation rate or latency breach their thresholds.
+4. **A/B test** when the change is large and traffic allows it.
+5. **Human sign-off on behaviour.** OpenAI's first committed change after the sycophancy rollback was to "explicitly approve model behavior for each launch, weighing both quantitative and qualitative signals." Someone reads 20 transcripts from the canary before full rollout.
+
+Keep the previous release one configuration switch away, which the [gateway post](/blog/llm-gateway-model-routing) shows how to centralise.
+
+## What I would do
+
+On a client deployment, before launch, I would:
+
+- **Instrument first.** OpenTelemetry GenAI spans on every model and tool call, with release, prompt version and retrieved document IDs on each span. This is a day of work and everything else depends on it.
+- **Put cheap checks on 100% of traffic.** Schema validity, citation resolvable, unexpected characters, length bounds, refusal detection. Alert on rate changes per release, not on single events.
+- **Pick one implicit signal that maps to value** for this product (edit distance for a copilot, rephrase rate for chat, field corrections for extraction) and chart it per release from day one.
+- **Book a weekly error-analysis hour** with a domain expert, 50 to 100 traces, and turn the top failure mode into regression cases the same week.
+- **Treat the eval suite as the product's memory.** Every incident ends with a regression case, every case keeps its source trace ID, and the suite only grows.
+- **Gate releases on regression pass rate, cost and a human read**, and keep the last release one switch away.
+
+For agents with tool access I would also log every tool call and its policy decision at the gateway layer, which is what [AgentOverwatch](/projects/agentoverwatch) does, because the dangerous failures of an agent are actions, not words.
+
+The teams that get better over time are not the ones with the best launch eval. They are the ones where every production failure leaves behind a test.
