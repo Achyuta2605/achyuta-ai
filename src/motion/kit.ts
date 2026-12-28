@@ -13,6 +13,8 @@ export type SceneDef = {
   /** Direction the camera looks from, on wide and narrow screens. */
   from: [number, number, number];
   fromNarrow?: [number, number, number];
+  /** Half-width of the area that casts shadows. */
+  reach?: number;
   update: (t: number) => Label[];
   /** Framing on wide and on narrow screens. */
   wide: (t: number) => View;
