@@ -1,0 +1,161 @@
+---
+title: "Designing a customer-support AI copilot: a system design case study"
+description: "A system design walkthrough for a customer-support copilot: fresh RAG, enforced citations, model routing, safe caching, human escalation, latency and cost."
+date: "2026-12-30"
+topic: "ai-system-design"
+featured: false
+keywords: ["customer support AI copilot", "AI customer service system design", "support chatbot architecture", "RAG for customer support", "LLM citations grounding", "AI agent escalation to human", "support bot hallucination", "model routing support", "semantic caching support", "agent assist LLM", "AI resolution rate", "LLM guardrails customer service", "AI system design case study"]
+tldr: "A customer-support copilot is a retrieval system with a policy gate, not a chatbot. Answer from a freshly indexed knowledge base and resolved tickets, read account facts through tools rather than retrieval, and block any answer whose policy claims are not backed by a cited, current source. Route cheap intents to small models and hard or risky ones to larger models or a human, cache only answers that contain no customer data, and hand off with a full summary whenever confidence, risk or the customer says so. Measure confirmed resolutions and repeat contacts, not deflection."
+faq:
+  - q: "Should a support copilot answer customers directly or draft replies for human agents?"
+    a: "Start with agent assist, where the model drafts and a human sends, then let it answer customers directly only for intents where your evals and production data show it is reliable. A study of 5,179 support agents found a generative AI assistant raised issues resolved per hour by 14% on average and by 34% for novice and low-skilled workers, without the customer ever seeing raw model output. Customer-facing answers carry legal weight: in Moffatt v. Air Canada the tribunal held the airline liable for its chatbot's wrong bereavement-fare advice."
+  - q: "How do you stop a support bot from inventing policies?"
+    a: "Make every policy statement cite a current knowledge-base passage and check the citation before the answer is sent. DoorDash runs a two-tier guardrail: a fast semantic-similarity check between the response and knowledge-base segments, and an LLM evaluator only for responses the first tier flags. They report it cut hallucinations by 90% and severe compliance issues by 99%. If no current source supports the claim, the copilot should say it does not know and escalate."
+  - q: "What is safe to cache in a customer-support AI system?"
+    a: "The static prompt prefix (system instructions, tool definitions, policy summaries) is safe to prompt-cache and is where most savings come from. Final answers are safe to cache only for generic knowledge-base questions that contain no account data, keyed on the knowledge-base version so a policy update invalidates them. Never cache an answer that used order, billing or identity data."
+  - q: "When should an AI support copilot escalate to a human?"
+    a: "When the customer asks for a human, when the intent is on a high-risk list (refund above a limit, legal threat, account security, medical or safety issue), when retrieval finds no current supporting source, when the grounding check fails, or after repeated failed turns. The handoff should carry a summary, the retrieved sources, tool results and the reason for escalation, so the customer does not repeat themselves."
+  - q: "How should you measure a support copilot's success?"
+    a: "Track confirmed resolutions separately from assumed ones, repeat contacts on the same issue within a few days, escalation rate by intent, grounding-check failures, cost per resolved conversation and customer satisfaction. Deflection alone hides failures: a customer who gives up looks the same as one who was helped."
+---
+
+A support team wants "an AI that answers tickets." The demo works on the ten questions everyone tried. In production it tells a customer about a refund rule that was retired last month, answers an order-status question from someone else's cached reply, and keeps a furious customer in a loop for eight turns. None of these are model failures. They are system design failures. **A customer-support copilot is a retrieval system with a policy gate and an exit to humans, and the model is the smallest part of it.**
+
+This is the first case study in my AI system design series, and it pulls together everything the earlier posts covered: [context architecture](/blog/context-knowledge-architecture), [model routing and gateways](/blog/llm-gateway-model-routing), [caching](/blog/llm-caching-architecture), [reliability and graceful degradation](/blog/llm-reliability-graceful-degradation) and [monitoring and feedback loops](/blog/llm-monitoring-feedback-loop). Here I design one system end to end, the way I would on a client engagement, and point out where the real-world failures came from.
+
+## What does a support copilot actually need to do?
+
+Start from requirements, not models, as the [system design framework post](/blog/ai-system-design-framework) argues. For a typical B2C or SaaS support desk, the requirements I would write down in week one look like this:
+
+| Requirement | Target I would start with | Why it matters |
+|---|---|---|
+| Answer accuracy on policy questions | Every policy claim backed by a current source | Wrong policy answers create legal and refund liability |
+| Freshness | A published knowledge-base change is live in under 15 minutes | Support policies change weekly; stale answers are the top failure |
+| Account-specific questions | Read live from order, billing and identity systems, scoped to the authenticated customer | These answers cannot come from documents |
+| Latency | First token under 2 s in chat; full email draft under 20 s | Chat users abandon; email has slack |
+| Escalation | Human reachable on request, always; handoff with full context | Trapping customers destroys trust faster than any wrong answer |
+| Cost | Well under the cost of a human-handled contact, measured per resolution | The business case depends on it |
+| Auditability | Every answer traceable to sources, model and prompt version | Disputes, compliance and debugging |
+
+Two terms I will use throughout. **Agent assist** means the model drafts and a human agent reviews and sends. **Autonomous mode** means the model answers the customer directly. Most real systems run both, per intent.
+
+## Should the copilot answer customers or draft for agents?
+
+The strongest evidence for value is on the agent-assist side. In a study of 5,179 customer support agents, access to a generative AI conversational assistant increased issues resolved per hour by 14% on average, and by 34% for novice and low-skilled workers ([Brynjolfsson, Li and Raymond, Generative AI at Work, NBER](https://nber.org/papers/w31161)). The human still decides what the customer sees.
+
+Autonomous mode can work at large scale too. In its first month, Klarna's AI assistant handled 2.3 million conversations, two-thirds of its customer service chats, which Klarna described as the work of 700 full-time agents; it reported resolution in under 2 minutes versus 11 previously and a 25% drop in repeat inquiries ([Klarna press release](https://www.klarna.com/international/press/klarna-ai-assistant-handles-two-thirds-of-customer-service-chats-in-its-first-month/)). In May 2025, Bloomberg reported that Klarna's CEO was starting a recruitment drive so that customers would always have the option of speaking to a real person ([Bloomberg](https://www.bloomberg.com/news/articles/2025-05-08/klarna-turns-from-ai-to-real-person-customer-service)). The design lesson is not that autonomy fails. It is that the human exit is a requirement, not a fallback you add later.
+
+Autonomous answers also carry legal weight. In Moffatt v. Air Canada (February 14, 2024), the airline's chatbot suggested a customer could apply for a bereavement fare retroactively, while the airline's own bereavement page said the policy did not apply after travel was completed. Air Canada argued the chatbot was responsible for its own actions; the tribunal called that "a remarkable submission," held that the chatbot "is still just a part of Air Canada's website," and ordered the airline to pay $812.02 ([Moffatt v. Air Canada, 2024 BCCRT 149](https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do)). In April 2025, Cursor's front-line AI support bot told users that being logged out across machines was expected behaviour under a policy that did not exist; the real cause was a session race condition, and Cursor's CEO said AI responses used in email support are now clearly labeled as AI ([The Register](https://www.theregister.com/2025/04/18/cursor_ai_support_bot_lies/)).
+
+Both incidents have the same shape: the bot stated a policy that no current source supported. That is a checkable property, and the architecture below is built to check it.
+
+<Figure
+  src="/blog/customer-support-copilot-system-design/support-copilot-architecture.svg"
+  alt="Architecture diagram of a customer-support copilot. Channels (chat widget, email, agent desktop) feed an API gateway with auth and rate limits. A router with a small intent classifier sends traffic three ways: FAQ intents to a small model, account and troubleshooting intents to a large model with tools, and high-risk intents straight to a human queue. A context builder pulls from a hybrid retriever over a knowledge-base index and resolved-ticket index (updated by a publish webhook within minutes) and from read-only tools for orders, billing and identity scoped to the customer. Drafts pass a grounding and policy gate; passing answers go to the customer or the agent desktop, failing ones go to the human queue with a handoff packet. A prompt cache and a scoped answer cache sit beside the model calls, and every step writes a trace to monitoring and eval."
+  caption="The reference architecture I would start from. Account data comes from tools, policies from the index, and nothing reaches a customer without passing the gate."
+/>
+
+## Where should the copilot's knowledge come from?
+
+Support questions split into two kinds, and they need different sources.
+
+**Policy and how-to questions** ("can I return an opened item", "how do I reset two-factor") are answered from documents: help-center articles, internal macros and resolved tickets. Use retrieval here, with hybrid search (keyword plus embeddings) because customers paste error codes and SKUs that embeddings handle poorly.
+
+**Account questions** ("where is my order", "why was I charged twice") are answered from systems of record through tools: order lookup, billing history, subscription state. Never index these into the vector store. Tools give live data, and you can scope every call to the authenticated customer ID in code, so the model cannot ask for someone else's order. This is the same "retrieved dynamically or held in context" split from the [context architecture post](/blog/context-knowledge-architecture), applied to support.
+
+Resolved tickets are the most underused source. They contain the real fixes that never made it into the help center. LinkedIn's customer service team built retrieval over past tickets by parsing each ticket into a tree of sections (summary, description, priority and so on) and linking related tickets into a graph, using explicit links such as clones and implicit links from title-embedding similarity. Against a plain chunk-and-embed baseline, retrieval MRR rose from 0.522 to 0.927, and in a roughly six-month deployment with a randomly split team, median per-issue resolution time fell 28.6%, from 7 hours to 5 ([Xu et al., Retrieval-Augmented Generation with Knowledge Graphs for Customer Service Question Answering](https://arxiv.org/html/2404.17723v2)). You do not need a full knowledge graph to get some of this benefit: indexing tickets by section, with product and error-code metadata, already beats splitting them into flat chunks.
+
+**Freshness is a pipeline, not a setting.** I would wire the help-center CMS publish event to a webhook that re-embeds only the changed article, store `effective_from` and `superseded_by` on every chunk, and filter out superseded chunks at query time. A nightly full rebuild is a backstop, not the main path. Without the effective-date filter, the retriever will happily return last month's refund window alongside this month's, and the model will pick one.
+
+## How do you make citations enforceable?
+
+Asking the model to "cite sources" is a style instruction. Enforcing citations is a gate in code. My gate has three checks, cheapest first:
+
+1. **Structure check.** The model returns JSON with the answer split into claims, each with the IDs of the passages it relies on. Claims tagged as policy (refunds, eligibility, fees, deadlines) must have at least one citation. Missing citation on a policy claim fails immediately.
+2. **Currency check.** Every cited passage ID must exist in this request's retrieved set and must not be superseded. This is a dictionary lookup and catches stale and invented citations.
+3. **Support check.** Does the cited text actually support the claim? Run a fast similarity score first and send only low-scoring claims to an LLM judge.
+
+That last tiering is what DoorDash did for its Dasher support automation. Their first layer is a semantic similarity comparison between the response and knowledge-base article segments; only flagged responses go to an LLM evaluator that checks groundedness, coherence and compliance. They had first tried a more sophisticated guardrail model and found it too slow and too expensive in tokens. They report the two-tier guardrail reduced hallucinations by 90% and potentially severe compliance issues by 99% ([DoorDash, Path to high-quality LLM-based Dasher support automation](https://careersatdoordash.com/?p=12568)).
+
+<Figure
+  src="/blog/customer-support-copilot-system-design/grounding-gate-escalation.svg"
+  alt="Flow diagram of the answer gate. A draft answer arrives as JSON claims with citation IDs. Check 1, structure: every policy claim has a citation; fail goes to escalate. Check 2, currency: cited IDs are in the retrieved set and not superseded; fail triggers one retry with re-retrieval, then escalation. Check 3, support: a similarity score above a threshold passes, a low score goes to an LLM judge, and a judge fail escalates. A side panel lists escalation triggers that bypass the gate: customer asks for a human, high-risk intent, three failed turns, negative sentiment spike, tool error. The escalation box produces a handoff packet with summary, customer ID, retrieved sources, tool results, failed check and suggested reply. Passing answers are sent with visible citations and an AI label."
+  caption="The gate runs cheapest checks first. Most answers pass checks 1 and 2 in milliseconds; only a minority pay for an LLM judge."
+/>
+
+When the gate fails, do not let the model try to talk its way around it. Retry once with re-retrieval (a stale-index miss is the common cause), then escalate. A copilot that says "I am not sure about that refund rule, let me get a colleague" is cheaper than an $812.02 tribunal order and much cheaper than a viral thread.
+
+## How should a support copilot route between models?
+
+Support traffic is heavily skewed: a few intents (order status, password reset, return policy) make up a large share of volume, and they are easy. Use that. A small, fast model (or a fine-tuned classifier) labels intent and risk first, then the router picks the path. The [gateway post](/blog/llm-gateway-model-routing) covers the mechanics; here is the policy I would start with:
+
+| Intent class | Example | Path | Mode |
+|---|---|---|---|
+| Simple knowledge-base | "What is your return window?" | Small model + retrieval | Autonomous, cached where safe |
+| Account lookup | "Where is my order 4471?" | Mid or large model + read-only tools | Autonomous |
+| Troubleshooting | "Sync fails with error E-1042" | Large model + retrieval over tickets | Autonomous with fallback to agent draft |
+| Money movement | "Refund my last two charges" | Large model drafts, tool call needs approval | Agent assist, human approves |
+| High risk | Legal threat, account takeover, safety | No model answer | Straight to human queue with summary |
+
+Two rules make routing safe. First, the classifier's risk label can only move a request toward more caution, never less, so a misclassification fails safe. Second, every write action (refund, plan change, address change) goes through a tool whose permission lives in code, not in the prompt. A refund tool should enforce the amount limit and the customer scope itself, and anything above the limit should require a human approval step, which is the pattern from the [reliability post](/blog/llm-reliability-graceful-degradation). This is also where a policy layer at the tool boundary, like the one I built into [AgentOverwatch](/projects/agentoverwatch), earns its keep: it logs and blocks tool calls the policy does not allow, whatever the model was talked into.
+
+## What is safe to cache in a support copilot?
+
+Caching is where support copilots leak data if you are careless, so I split it by what the cached content contains.
+
+- **Prompt prefix cache: always.** The system prompt, tool definitions and policy summary are identical for every conversation. With Anthropic's prompt caching, cache writes with the default 5-minute lifetime cost 1.25 times the base input price, and cache reads cost 0.1 times base input on models such as Sonnet 4.6, or 0.05 times on the newest Sonnet and Opus 5.5 and 5.6 models ([Anthropic prompt caching docs](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)). A busy support desk keeps that prefix warm all day. The [prompt caching post](/blog/prompt-caching-for-agents) shows how to order the prompt so the prefix stays stable.
+- **Answer cache: only for generic knowledge-base answers.** "What is your return window?" can be answered once and reused, if the cache key includes the knowledge-base version (so a policy publish invalidates it), the locale and the product line. Use exact or normalised-text matching first; semantic matching needs a tuned threshold, as the [caching post](/blog/llm-caching-architecture) explains.
+- **Never cache anything that touched account data.** If a tool returned order, billing or identity data, the response is not cacheable, full stop. Enforce this with a flag set by the tool layer, not by the model.
+
+## When should the copilot hand off to a human?
+
+Escalation is a feature to design, not an error path. These triggers bypass the model entirely:
+
+- The customer asks for a human, in any wording. Detect it with a classifier and a keyword list, and honour it on the first ask.
+- The intent is on the high-risk list.
+- The grounding gate fails after one retry, or retrieval finds no current source.
+- Three turns pass without progress, or sentiment drops sharply.
+- A tool errors or times out on an account question.
+
+The handoff packet matters as much as the trigger. The human agent should receive a short summary, the customer ID, the retrieved sources, tool results, which check failed and a suggested draft. Then the customer does not repeat themselves, and the agent's edits to that draft become training and eval data.
+
+Watch how vendors count success here. Intercom prices its Fin agent at $0.99 per outcome and counts an outcome when the customer confirms the issue is resolved, when they do not ask for more help after Fin responds, or when Fin completes a workflow, including handoffs; it is not charged when the customer asks for a human ([Fin pricing](https://fin.ai/pricing)). "Did not ask for more help" includes customers who gave up. For your own metrics, separate confirmed resolutions from assumed ones and check assumed ones against repeat contacts.
+
+## What latency and cost budget should you plan for?
+
+Chat and email have very different budgets, so I set them separately. A chat budget I would start from:
+
+| Step | Budget (p95) | Notes |
+|---|---|---|
+| Auth, gateway, intent and risk classification | 250 ms | Small model or classifier |
+| Retrieval and account tools in parallel | 400 ms | Run independent calls concurrently |
+| Model time to first token | 800 ms | Prefix cache hit keeps this low |
+| Grounding gate (checks 1 and 2) | 50 ms | Pure code |
+| Total to first streamed token | under 2 s | Stream claims as they pass the gate |
+
+The LLM judge (check 3) is the awkward part in chat because it needs the full claim. I run it per claim as claims complete and hold back only the claims still being judged, rather than the whole answer. In email mode, run everything sequentially and spend the time on a larger model and full judging; nobody notices 15 seconds on an email draft. The [latency post](/blog/llm-latency-optimization) covers parallelising and streaming in detail.
+
+For cost, budget per resolved conversation, not per call. A conversation averages several turns, each with a cached prefix, retrieved passages, tool results and an output; add classifier calls, sampled judge calls and retries. Then divide by confirmed resolutions, because escalated conversations still cost money. Benchmarks like $0.99 per outcome give you a market price to beat; the fully loaded cost of a human-handled contact is the ceiling.
+
+## How do you know the copilot is working?
+
+The monitoring setup from the [feedback loop post](/blog/llm-monitoring-feedback-loop) applies directly. For support specifically, I track:
+
+- **Confirmed resolution rate by intent**, and assumed resolutions checked against repeat contacts on the same issue within 7 days.
+- **Escalation rate by intent and reason**, which tells you which intents to automate next and which to take back.
+- **Grounding-gate failure rate and the citation currency failures**, which are the early warning for a stale index.
+- **Agent edit distance** on agent-assist drafts.
+- **Cost per confirmed resolution and p95 latency per release.**
+
+DoorDash's quality loop is a good template: an LLM judge scores retrieval correctness, response accuracy, language, coherence and relevance; human reviewers sample transcripts to calibrate it; and a suite of regression tests (they use Promptfoo) runs on every prompt change and blocks failing prompts ([DoorDash](https://careersatdoordash.com/?p=12568)). Every escalation caused by a wrong answer should become a regression case, with the knowledge-base snapshot frozen as a fixture.
+
+## What I would do
+
+On a client support desk, my first eight weeks would look like this:
+
+- **Weeks 1-2: data before models.** Pull 500 recent tickets, label intents and outcomes by hand with a senior agent, and find the intents that are high-volume, low-risk and well documented. Clean the help center articles those intents depend on, add `effective_from` dates, and wire the publish webhook.
+- **Weeks 3-4: agent assist only.** Ship drafts into the agent desktop with visible citations and the grounding gate on. Measure edit distance and acceptance per intent. This gives you labelled data with zero customer risk.
+- **Weeks 5-6: autonomous for the top intents** where acceptance is high and the gate rarely fails. Label every reply as AI, keep the "talk to a person" option visible on every turn, and keep money movement behind human approval.
+- **Weeks 7-8: tighten the loop.** Weekly error analysis on escalations and repeat contacts, new regression cases every week, and a release manifest stamped on every trace.
+
+The pattern across Air Canada, Cursor and every incident I have read about is the same: an answer about a policy went out without a current source behind it, and there was no gate to stop it. Build the gate first and the model choice becomes a cost decision, not a risk decision.
