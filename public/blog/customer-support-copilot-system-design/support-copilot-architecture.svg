@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1200 860" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="860" fill="#ffffff"/>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+</defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Customer-support copilot: reference architecture</text>
+<text x="40" y="78" font-size="15" fill="#475569">Policies come from the index, account facts from scoped tools, and every answer passes a gate before anyone sees it.</text>
+
+<!-- Channels -->
+<rect x="40" y="110" width="200" height="200" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+<text x="60" y="138" font-size="13" font-weight="700" fill="#334155" letter-spacing="1">CHANNELS</text>
+<rect x="58" y="152" width="164" height="38" rx="7" fill="#fff" stroke="#94a3b8"/><text x="140" y="176" font-size="14" text-anchor="middle" fill="#0f172a">Chat widget</text>
+<rect x="58" y="200" width="164" height="38" rx="7" fill="#fff" stroke="#94a3b8"/><text x="140" y="224" font-size="14" text-anchor="middle" fill="#0f172a">Email / tickets</text>
+<rect x="58" y="248" width="164" height="38" rx="7" fill="#fff" stroke="#94a3b8"/><text x="140" y="272" font-size="14" text-anchor="middle" fill="#0f172a">Agent desktop</text>
+
+<!-- Gateway -->
+<rect x="280" y="150" width="180" height="120" rx="12" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.4"/>
+<text x="370" y="182" font-size="16" font-weight="700" text-anchor="middle" fill="#4c1d95">API gateway</text>
+<text x="370" y="206" font-size="13" text-anchor="middle" fill="#4c1d95">auth: customer_id</text>
+<text x="370" y="226" font-size="13" text-anchor="middle" fill="#4c1d95">rate limits, PII redaction</text>
+<text x="370" y="246" font-size="13" text-anchor="middle" fill="#4c1d95">release v17 stamped</text>
+<line x1="240" y1="210" x2="276" y2="210" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<!-- Router -->
+<rect x="500" y="130" width="220" height="160" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="610" y="160" font-size="16" font-weight="700" text-anchor="middle" fill="#1e3a8a">Router</text>
+<text x="610" y="182" font-size="13" text-anchor="middle" fill="#1e3a8a">small model labels</text>
+<text x="610" y="200" font-size="13" text-anchor="middle" fill="#1e3a8a">intent + risk</text>
+<rect x="520" y="212" width="180" height="62" rx="6" fill="#fff" stroke="#93c5fd"/>
+<text x="530" y="232" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">intent: order_status</text>
+<text x="530" y="250" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">risk: low</text>
+<text x="530" y="268" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">human_requested: no</text>
+<line x1="460" y1="210" x2="496" y2="210" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<!-- Paths -->
+<rect x="770" y="110" width="390" height="56" rx="10" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
+<text x="788" y="134" font-size="14" font-weight="700" fill="#065f46">FAQ intents</text>
+<text x="788" y="154" font-size="13" fill="#065f46">small model + retrieval, answer cache allowed</text>
+<rect x="770" y="180" width="390" height="56" rx="10" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
+<text x="788" y="204" font-size="14" font-weight="700" fill="#065f46">Account / troubleshooting / refunds</text>
+<text x="788" y="224" font-size="13" fill="#065f46">large model + tools, never answer-cached</text>
+<rect x="770" y="250" width="390" height="56" rx="10" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.4"/>
+<text x="788" y="274" font-size="14" font-weight="700" fill="#991b1b">High risk or "talk to a person"</text>
+<text x="788" y="294" font-size="13" fill="#991b1b">no model answer: straight to human queue</text>
+<path d="M720,180 C745,180 745,138 766,138" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="720" y1="208" x2="766" y2="208" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M720,240 C745,240 745,278 766,278" fill="none" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#r)"/>
+
+<!-- Context builder -->
+<rect x="40" y="360" width="720" height="250" rx="14" fill="#fffbeb" stroke="#b45309" stroke-width="1.4"/>
+<text x="60" y="390" font-size="13" font-weight="700" fill="#92400e" letter-spacing="1">CONTEXT BUILDER (runs retrieval and tools in parallel)</text>
+<!-- retrieval -->
+<rect x="60" y="406" width="330" height="186" rx="10" fill="#fff" stroke="#f59e0b"/>
+<text x="76" y="430" font-size="15" font-weight="700" fill="#0f172a">Hybrid retriever (BM25 + vectors)</text>
+<text x="76" y="454" font-size="13" fill="#334155">• Help-center articles, macros</text>
+<text x="76" y="474" font-size="13" fill="#334155">• Resolved tickets, indexed by section</text>
+<text x="76" y="494" font-size="13" fill="#334155">• Filter: superseded_by IS NULL</text>
+<rect x="76" y="508" width="298" height="70" rx="6" fill="#fef3c7" stroke="#fcd34d"/>
+<text x="88" y="528" font-size="12.5" fill="#78350f">CMS publish webhook → re-embed changed</text>
+<text x="88" y="546" font-size="12.5" fill="#78350f">article only → live in under 15 min</text>
+<text x="88" y="564" font-size="12.5" fill="#78350f">(nightly full rebuild as backstop)</text>
+<!-- tools -->
+<rect x="410" y="406" width="330" height="186" rx="10" fill="#fff" stroke="#f59e0b"/>
+<text x="426" y="430" font-size="15" font-weight="700" fill="#0f172a">Read-only tools (live data)</text>
+<text x="426" y="454" font-size="12.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">get_orders(customer_id)</text>
+<text x="426" y="474" font-size="12.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">get_invoices(customer_id)</text>
+<text x="426" y="494" font-size="12.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">get_subscription(customer_id)</text>
+<rect x="426" y="508" width="298" height="70" rx="6" fill="#fef3c7" stroke="#fcd34d"/>
+<text x="438" y="528" font-size="12.5" fill="#78350f">customer_id injected by code from the</text>
+<text x="438" y="546" font-size="12.5" fill="#78350f">session, never by the model. Sets</text>
+<text x="438" y="564" font-size="12.5" fill="#78350f">no_cache=true on the response.</text>
+<line x1="610" y1="290" x2="610" y2="356" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="620" y="330" font-size="12.5" fill="#475569">FAQ + account paths</text>
+
+<!-- Model + gate -->
+<rect x="800" y="360" width="360" height="110" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="980" y="390" font-size="16" font-weight="700" text-anchor="middle" fill="#1e3a8a">Model call via LLM gateway</text>
+<text x="980" y="414" font-size="13" text-anchor="middle" fill="#1e3a8a">output: JSON claims + citation IDs</text>
+<text x="980" y="434" font-size="13" text-anchor="middle" fill="#1e3a8a">prompt cache: system + tools + policy</text>
+<text x="980" y="454" font-size="13" text-anchor="middle" fill="#1e3a8a">summary (static prefix)</text>
+<line x1="760" y1="440" x2="796" y2="440" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<rect x="800" y="500" width="360" height="110" rx="12" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.6"/>
+<text x="980" y="530" font-size="16" font-weight="700" text-anchor="middle" fill="#991b1b">Grounding + policy gate</text>
+<text x="980" y="554" font-size="13" text-anchor="middle" fill="#991b1b">1 policy claims cited · 2 citations current</text>
+<text x="980" y="574" font-size="13" text-anchor="middle" fill="#991b1b">3 similarity, then LLM judge if low</text>
+<text x="980" y="594" font-size="13" text-anchor="middle" fill="#991b1b">write tools: limits + approval in code</text>
+<line x1="980" y1="470" x2="980" y2="496" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+
+<!-- Outputs -->
+<rect x="620" y="660" width="260" height="90" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
+<text x="750" y="690" font-size="15" font-weight="700" text-anchor="middle" fill="#065f46">Pass</text>
+<text x="750" y="712" font-size="13" text-anchor="middle" fill="#065f46">send with citations + AI label,</text>
+<text x="750" y="732" font-size="13" text-anchor="middle" fill="#065f46">or draft to agent desktop</text>
+<rect x="900" y="660" width="260" height="90" rx="12" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.4"/>
+<text x="1030" y="690" font-size="15" font-weight="700" text-anchor="middle" fill="#991b1b">Fail: human queue</text>
+<text x="1030" y="712" font-size="13" text-anchor="middle" fill="#991b1b">handoff packet: summary,</text>
+<text x="1030" y="732" font-size="13" text-anchor="middle" fill="#991b1b">sources, tool results, reason</text>
+<path d="M900,610 L900,640 L750,640 L750,656" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M1060,610 L1060,656" fill="none" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#r)"/>
+<path d="M1160,278 L1180,278 L1180,705 L1164,705" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#r)"/>
+
+<!-- Monitoring -->
+<rect x="40" y="660" width="540" height="160" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+<text x="60" y="690" font-size="13" font-weight="700" fill="#334155" letter-spacing="1">TRACES → MONITORING + EVALS</text>
+<text x="60" y="716" font-size="13" fill="#334155">• every step writes a span tagged with release v17</text>
+<text x="60" y="738" font-size="13" fill="#334155">• confirmed vs assumed resolution, repeat contact in 7 days</text>
+<text x="60" y="760" font-size="13" fill="#334155">• gate failures, escalations by intent, agent edit distance</text>
+<text x="60" y="782" font-size="13" fill="#334155">• each wrong-answer escalation → regression case with</text>
+<text x="74" y="802" font-size="13" fill="#334155">a frozen knowledge-base snapshot</text>
+</svg>

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1200 820" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="820" fill="#ffffff"/>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#047857"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+</defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">The answer gate: cheapest checks first, humans as the exit</text>
+<text x="40" y="78" font-size="15" fill="#475569">A draft reaches the customer only if every policy claim cites a current passage that supports it.</text>
+
+<!-- Draft JSON -->
+<rect x="40" y="110" width="420" height="210" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+<text x="60" y="138" font-size="13" font-weight="700" fill="#334155" letter-spacing="1">DRAFT FROM MODEL</text>
+<rect x="60" y="150" width="380" height="156" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<text x="74" y="168" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">{"claims": [</text>
+<text x="74" y="186" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">  {"text": "Opened items can be</text>
+<text x="74" y="204" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">   returned within 14 days",</text>
+<text x="74" y="222" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">   "type": "policy",</text>
+<text x="74" y="240" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">   "cites": ["kb-returns-v6#2"]},</text>
+<text x="74" y="258" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">  {"text": "Your order shipped",</text>
+<text x="74" y="276" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">   "type": "account", "cites": ["tool:get_orders"]}</text>
+<text x="74" y="294" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">]}</text>
+
+<!-- Checks -->
+<rect x="520" y="110" width="400" height="100" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="540" y="138" font-size="13" font-weight="700" fill="#1d4ed8" letter-spacing="1">CHECK 1 · STRUCTURE (code, ~1 ms)</text>
+<text x="540" y="164" font-size="14" fill="#1e3a8a">Valid JSON; every "policy" claim has</text>
+<text x="540" y="186" font-size="14" fill="#1e3a8a">at least one citation</text>
+
+<rect x="520" y="250" width="400" height="100" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="540" y="278" font-size="13" font-weight="700" fill="#1d4ed8" letter-spacing="1">CHECK 2 · CURRENCY (lookup, ~1 ms)</text>
+<text x="540" y="304" font-size="14" fill="#1e3a8a">Cited IDs are in this request's retrieved</text>
+<text x="540" y="326" font-size="14" fill="#1e3a8a">set and not superseded (v5 → v6)</text>
+
+<rect x="520" y="390" width="400" height="140" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="540" y="418" font-size="13" font-weight="700" fill="#1d4ed8" letter-spacing="1">CHECK 3 · SUPPORT</text>
+<text x="540" y="444" font-size="14" fill="#1e3a8a">3a similarity(claim, cited passage)</text>
+<text x="540" y="466" font-size="14" fill="#1e3a8a">    high score → pass (most claims)</text>
+<text x="540" y="490" font-size="14" fill="#1e3a8a">3b low score → LLM judge: "Does the</text>
+<text x="540" y="512" font-size="14" fill="#1e3a8a">    passage state this claim?" yes / no</text>
+
+<line x1="460" y1="160" x2="516" y2="160" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="720" y1="210" x2="720" y2="246" stroke="#047857" stroke-width="2" marker-end="url(#g)"/>
+<text x="730" y="234" font-size="12.5" fill="#047857">pass</text>
+<line x1="720" y1="350" x2="720" y2="386" stroke="#047857" stroke-width="2" marker-end="url(#g)"/>
+<text x="730" y="374" font-size="12.5" fill="#047857">pass</text>
+
+<!-- Retry -->
+<rect x="40" y="390" width="420" height="100" rx="12" fill="#fffbeb" stroke="#b45309" stroke-width="1.4"/>
+<text x="60" y="418" font-size="13" font-weight="700" fill="#92400e" letter-spacing="1">ONE RETRY</text>
+<text x="60" y="444" font-size="14" fill="#78350f">Re-retrieve with effective-date filter,</text>
+<text x="60" y="466" font-size="14" fill="#78350f">regenerate once. Fails again → escalate.</text>
+<path d="M520,335 L250,335 L250,386" fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="268" y="368" font-size="12.5" fill="#92400e">stale or unknown citation</text>
+
+<!-- Send -->
+<rect x="520" y="580" width="400" height="100" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="1.6"/>
+<text x="540" y="608" font-size="13" font-weight="700" fill="#047857" letter-spacing="1">SEND</text>
+<text x="540" y="634" font-size="14" fill="#065f46">Stream claims as they pass, show citations,</text>
+<text x="540" y="656" font-size="14" fill="#065f46">label as AI, keep "talk to a person" visible</text>
+<line x1="720" y1="530" x2="720" y2="576" stroke="#047857" stroke-width="2" marker-end="url(#g)"/>
+<text x="730" y="560" font-size="12.5" fill="#047857">pass</text>
+
+<!-- Escalate -->
+<rect x="960" y="390" width="200" height="290" rx="12" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.6"/>
+<text x="980" y="418" font-size="13" font-weight="700" fill="#991b1b" letter-spacing="1">ESCALATE</text>
+<text x="980" y="442" font-size="13" fill="#7f1d1d">Handoff packet:</text>
+<text x="980" y="466" font-size="13" fill="#7f1d1d">• 3-line summary</text>
+<text x="980" y="488" font-size="13" fill="#7f1d1d">• customer_id</text>
+<text x="980" y="510" font-size="13" fill="#7f1d1d">• retrieved sources</text>
+<text x="980" y="532" font-size="13" fill="#7f1d1d">• tool results</text>
+<text x="980" y="554" font-size="13" fill="#7f1d1d">• failed check</text>
+<text x="980" y="576" font-size="13" fill="#7f1d1d">• suggested draft</text>
+<text x="980" y="610" font-size="12.5" fill="#7f1d1d">Agent's edits to the</text>
+<text x="980" y="630" font-size="12.5" fill="#7f1d1d">draft become eval</text>
+<text x="980" y="650" font-size="12.5" fill="#7f1d1d">and training data.</text>
+<path d="M920,160 L1060,160 L1060,386" fill="none" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#r)"/>
+<text x="935" y="150" font-size="12.5" fill="#b91c1c">fail</text>
+<line x1="920" y1="490" x2="956" y2="490" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#r)"/>
+<text x="922" y="480" font-size="12.5" fill="#b91c1c">no</text>
+<path d="M460,470 L490,470 L490,740 L1060,740 L1060,684" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#r)"/>
+<text x="500" y="732" font-size="12.5" fill="#b91c1c">retry failed or trigger fired</text>
+<path d="M250,690 L250,740 L490,740" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4"/>
+
+<!-- Bypass triggers -->
+<rect x="40" y="530" width="420" height="160" rx="12" fill="#fff" stroke="#b91c1c" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="60" y="556" font-size="13" font-weight="700" fill="#991b1b" letter-spacing="1">TRIGGERS THAT SKIP THE MODEL</text>
+<text x="60" y="582" font-size="13.5" fill="#334155">• customer asks for a human (first ask)</text>
+<text x="60" y="604" font-size="13.5" fill="#334155">• high-risk intent: legal, account takeover</text>
+<text x="60" y="626" font-size="13.5" fill="#334155">• three turns without progress</text>
+<text x="60" y="648" font-size="13.5" fill="#334155">• sharp negative sentiment</text>
+<text x="60" y="670" font-size="13.5" fill="#334155">• account tool error or timeout</text>
+
+<text x="40" y="790" font-size="13" fill="#64748b">Tiering follows DoorDash's two-tier guardrail (similarity first, LLM evaluator only for flagged responses). Latencies are typical order-of-magnitude values.</text>
+</svg>
