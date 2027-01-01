@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1200 800" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1200" height="800" fill="#ffffff"/>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#047857"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+</defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0f172a">Long-running coding tasks: state lives in files and git, not in the context window</text>
+<text x="40" y="78" font-size="15" fill="#475569">Each session starts fresh, reads durable state, finishes one unit of work, verifies it, and leaves a clean checkpoint.</text>
+
+<!-- Initializer -->
+<rect x="40" y="120" width="300" height="200" rx="12" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.4"/>
+<text x="60" y="148" font-size="13" font-weight="700" fill="#4c1d95" letter-spacing="1">SESSION 0: INITIALIZER</text>
+<text x="60" y="176" font-size="13" fill="#1f2937">expand the task into a</text>
+<text x="60" y="196" font-size="13" fill="#1f2937">feature list, all "passes": false</text>
+<text x="60" y="224" font-size="13" fill="#1f2937">write init.sh (start app, run tests)</text>
+<text x="60" y="252" font-size="13" fill="#1f2937">create progress log</text>
+<text x="60" y="280" font-size="13" fill="#1f2937">initial git commit</text>
+
+<!-- Durable state -->
+<rect x="420" y="120" width="360" height="300" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+<text x="440" y="148" font-size="13" font-weight="700" fill="#334155" letter-spacing="1">DURABLE STATE (IN THE REPO)</text>
+<rect x="440" y="162" width="320" height="120" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<text x="454" y="182" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">features.json</text>
+<text x="454" y="202" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">{"category": "auth",</text>
+<text x="454" y="220" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937"> "description": "expired token → 401",</text>
+<text x="454" y="238" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937"> "steps": ["call /me with old JWT", ...],</text>
+<text x="454" y="256" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937"> "passes": false}</text>
+<text x="454" y="274" font-size="11" fill="#b45309">agent may flip "passes" only; never edit tests</text>
+<rect x="440" y="292" width="320" height="52" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<text x="454" y="314" font-size="12.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">progress.txt</text>
+<text x="454" y="334" font-size="12" fill="#475569">what was done, what broke, what is next</text>
+<rect x="440" y="352" width="320" height="52" rx="8" fill="#fff" stroke="#cbd5e1"/>
+<text x="454" y="374" font-size="12.5" font-family="ui-monospace, Menlo, monospace" fill="#1f2937">git log</text>
+<text x="454" y="394" font-size="12" fill="#475569">one commit per verified feature = rollback points</text>
+
+<line x1="340" y1="220" x2="416" y2="220" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+
+<!-- Session loop -->
+<rect x="860" y="120" width="300" height="420" rx="12" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="880" y="148" font-size="13" font-weight="700" fill="#1e3a8a" letter-spacing="1">SESSION N: CODING AGENT</text>
+<rect x="880" y="164" width="260" height="50" rx="8" fill="#fff" stroke="#93c5fd"/>
+<text x="894" y="194" font-size="13" fill="#0f172a">1. read progress, git log, features</text>
+<rect x="880" y="226" width="260" height="50" rx="8" fill="#fff" stroke="#93c5fd"/>
+<text x="894" y="256" font-size="13" fill="#0f172a">2. run init.sh + smoke test</text>
+<rect x="880" y="288" width="260" height="50" rx="8" fill="#fff" stroke="#93c5fd"/>
+<text x="894" y="318" font-size="13" fill="#0f172a">3. pick ONE failing feature</text>
+<rect x="880" y="350" width="260" height="50" rx="8" fill="#fff" stroke="#93c5fd"/>
+<text x="894" y="380" font-size="13" fill="#0f172a">4. implement inside the sandbox</text>
+<rect x="880" y="412" width="260" height="50" rx="8" fill="#fff" stroke="#93c5fd"/>
+<text x="894" y="442" font-size="13" fill="#0f172a">5. verify end to end (real tests)</text>
+<rect x="880" y="474" width="260" height="50" rx="8" fill="#ecfdf5" stroke="#047857"/>
+<text x="894" y="504" font-size="13" fill="#065f46">6. commit + update progress</text>
+<line x1="1010" y1="214" x2="1010" y2="224" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+<line x1="1010" y1="276" x2="1010" y2="286" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+<line x1="1010" y1="338" x2="1010" y2="348" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+<line x1="1010" y1="400" x2="1010" y2="410" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+<line x1="1010" y1="462" x2="1010" y2="472" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+
+<path d="M780 200 L856 200" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="786" y="190" font-size="11.5" fill="#475569">read</text>
+<path d="M880 499 C 820 499, 820 380, 784 380" fill="none" stroke="#047857" stroke-width="1.6" marker-end="url(#g)"/>
+<text x="788" y="470" font-size="11.5" fill="#065f46">write</text>
+
+<!-- Failure path -->
+<path d="M1140 437 C 1185 437, 1185 313, 1144 313" fill="none" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#r)"/>
+<text x="1000" y="560" font-size="11.5" fill="#b91c1c">fail: fix or git revert</text>
+
+<!-- Budgets -->
+<rect x="40" y="580" width="1120" height="190" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="1.4"/>
+<text x="60" y="608" font-size="13" font-weight="700" fill="#78350f" letter-spacing="1">BUDGETS AND STOP CONDITIONS THE ORCHESTRATOR ENFORCES (NOT THE MODEL)</text>
+<text x="60" y="640" font-size="13.5" fill="#1f2937">• token and dollar budget per task, checked before each model call; stop and report when exhausted</text>
+<text x="60" y="666" font-size="13.5" fill="#1f2937">• wall-clock limit per session; a new session starts from durable state, not from a summary of the old context</text>
+<text x="60" y="692" font-size="13.5" fill="#1f2937">• same test failing after k attempts → stop, write findings to progress log, hand to a human</text>
+<text x="60" y="718" font-size="13.5" fill="#1f2937">• "done" is decided by the feature list and the test run, never by the agent saying it is done</text>
+<text x="60" y="744" font-size="13.5" fill="#1f2937">• final output is a PR from a task branch; merge stays a human decision</text>
+</svg>
