@@ -1,0 +1,160 @@
+---
+title: "Designing an AI coding assistant: a system design case study"
+description: "System design for an AI coding assistant: codebase context and retrieval, model selection per loop, sandboxed tool execution and long-running agent tasks."
+date: "2027-01-01"
+topic: "ai-system-design"
+featured: false
+keywords: ["AI coding assistant system design", "coding agent architecture", "codebase context retrieval", "code search for LLMs", "agentic search vs RAG", "repo map tree-sitter", "fill-in-the-middle completion", "coding agent sandbox", "sandboxing AI agents", "long-running coding agents", "SWE-bench agent scaffold", "AI pair programmer architecture", "AI system design case study"]
+tldr: "An AI coding assistant is three systems sharing one context engine: an inline completion loop with a few-hundred-millisecond budget and a small fill-in-the-middle model, an edit loop where a frontier model plans and a fast apply model writes, and an agent loop where a frontier model calls tools for minutes or hours. Give each loop its own model and budget, get codebase context from a ranked symbol map plus search tools (with an embedding index only where it measurably helps), run every tool inside a sandbox with filesystem and network isolation, keep long-task state in files and git rather than the context window, and let tests and a human reviewer decide when the work is done."
+faq:
+  - q: "Should a coding assistant use RAG with embeddings or agentic search?"
+    a: "Use both where you can measure the gain, but do not start with an index. Claude Code's team said early versions indexed the codebase with embeddings and that agentic search with glob and grep outperformed it, at the cost of latency and tokens, while avoiding a stale index and a third-party copy of the code. Cursor reports that semantic search improved response accuracy by 12.5% on average in its evaluation. A good default is a ranked symbol map and search tools first, then an embedding index for large or unfamiliar repositories if your evals show it helps."
+  - q: "Which model should an AI coding assistant use?"
+    a: "Different models for different loops. Inline completion needs a small model trained for fill-in-the-middle that answers within a few hundred milliseconds. Multi-file edits and agent tasks need a frontier model, sometimes paired with a specialised apply model: Cursor's fine-tuned Llama-3-70b apply model rewrites files at about 1,000 tokens per second using speculative edits. Pick the model per loop with your own evals, not one model for everything."
+  - q: "How do you sandbox an AI coding agent?"
+    a: "Isolate the filesystem and the network together. Anthropic's Claude Code sandbox limits writes to the working directory with bubblewrap on Linux or seatbelt on macOS and routes all traffic through a proxy with a domain allowlist; Anthropic says this reduced permission prompts by 84% internally. Keep credentials outside the sandbox and let a proxy attach them, as Claude Code on the web does for git. OpenAI's Codex cloud blocks internet access during the agent phase by default."
+  - q: "How do long-running coding agents keep track of progress?"
+    a: "Through files and git, not the context window. Anthropic's harness for long-running agents uses an initializer session that writes a JSON feature list, an init script, a progress log and a first commit; each later session reads them, implements one feature, verifies it end to end and commits. Compaction alone did not carry clear enough instructions between sessions."
+  - q: "How do you measure whether a coding assistant helps?"
+    a: "Measure outcomes on your own code, not perceived speed. In METR's randomized study, 16 experienced open-source developers took 19% longer on tasks where AI was allowed, while believing afterwards that it had sped them up by about 20%. Track suggestions that survive, edits that are not reverted, agent PRs merged without rework, review time and escaped defects."
+---
+
+A team asks for "a coding assistant for our monorepo." The demo autocompletes a function and fixes a toy bug. In week two the agent edits a file it should never have touched, completions take two seconds on the big repo, a six-hour task ends with "all done!" and half the tests failing, and someone notices the agent could read `~/.aws/credentials`. **An AI coding assistant is not one feature. It is three loops with very different latency budgets, a context engine that feeds all of them, and a sandbox that decides what the agent is physically able to do.**
+
+This is the second case study in my AI system design series, after the [customer-support copilot](/blog/customer-support-copilot-system-design). It reuses ideas from [context architecture](/blog/context-knowledge-architecture), [model routing](/blog/llm-gateway-model-routing), [pipeline orchestration](/blog/ai-pipeline-orchestration) and [reliability](/blog/llm-reliability-graceful-degradation), applied to code, where the inputs are large, the outputs are executable and the failures are expensive.
+
+## What are the requirements for an AI coding assistant?
+
+Start from requirements, as the [system design framework post](/blog/ai-system-design-framework) argues. For an engineering org of a few hundred developers on a large private codebase, these are the targets I would write down first. They are my starting numbers, to be tuned with the team, not industry standards.
+
+| Requirement | Starting target | Why it matters |
+|---|---|---|
+| Inline completion latency | Suggestion visible in a few hundred ms, cancelled on the next keystroke | Slower suggestions arrive after the developer has typed past them |
+| Edit latency | Multi-file edit applied in seconds, streamed | Developers wait for edits; they do not wait for minutes |
+| Agent task duration | Minutes to hours, asynchronous, resumable | Real issues take many tool calls and test runs |
+| Context freshness | Reflects the working tree, including unsaved and uncommitted changes | Answers about last night's code are wrong answers |
+| Code confidentiality | No code leaves approved boundaries; no third-party index without sign-off | Source code is often the company's most sensitive asset |
+| Blast radius | Agent cannot read secrets, reach arbitrary hosts or push to protected branches | A prompt-injected agent with shell access is an attacker with shell access |
+| Verifiability | Every agent change arrives as a reviewable diff with test evidence | "Done" must be checkable, not asserted |
+
+Three terms I will use throughout. **Fill-in-the-middle (FIM)** is a completion mode where the model sees the code before and after the cursor and generates what goes between. An **agent loop** is a model repeatedly choosing a tool call (read a file, run tests, edit), seeing the result and deciding the next step. A **harness** is the code around the model that defines the tools, manages context and enforces limits.
+
+## Why is a coding assistant really three systems?
+
+Because the three ways people use it have budgets that differ by four orders of magnitude. An inline completion is worthless if it arrives late. An edit can take a few seconds. An agent task can take an hour, and nobody is watching each step.
+
+<Figure
+  src="/blog/coding-assistant-system-design/coding-assistant-architecture.svg"
+  alt="Architecture diagram of an AI coding assistant. Three clients (IDE inline completion, IDE or CLI chat and edit, and issue or CLI agent tasks) feed a shared context engine with local signals (cursor prefix and suffix, open tabs, diff), a ranked repo map of symbols from tree-sitter, an optional Merkle-synced semantic index, and agentic search tools such as grep, glob, read file and go-to-definition. A model router sends each loop to a different model: a small fill-in-the-middle completion model, a frontier model that plans edits with a fast apply model, and a frontier agent model in a tool loop. Agent tool calls run inside a per-task sandbox with filesystem limits, exec tools with resource caps, and an egress proxy with a domain allowlist and a git proxy that injects the real token. Results pass a verifier (pre-existing tests, lint, types, diff size, secret scan) and end as a pull request for human review. A trace and eval layer records acceptance, reverts, turns, tokens, cost, sandbox denials and merge outcomes."
+  caption="The reference architecture I would start from: one context engine, three loops, and a sandbox boundary around everything the agent executes."
+/>
+
+GitHub's Copilot team described the completion constraint directly: the transformers fast enough for Copilot could process about 6,000 characters at a time, so every extra snippet of context competes for a small window ([GitHub blog](https://github.blog/ai-and-ml/github-copilot/how-github-copilot-is-getting-better-at-understanding-your-code/)). The agent loop is the opposite. When Anthropic reported Claude 3.5 Sonnet at 49% on SWE-bench Verified (previous state of the art 45%), it noted that many successful runs took hundreds of turns and used more than 100k tokens ([Anthropic](https://www.anthropic.com/news/swe-bench-sonnet)). One architecture cannot optimise for both, so I design them as separate paths that share context sources.
+
+## How should a coding assistant get codebase context?
+
+This is where most of the quality comes from, and there are four sources with different trade-offs.
+
+**Local signals** are cheap and highly relevant: the code around the cursor, open files and the current diff. GitHub reported that adding snippets from neighbouring open tabs increased acceptance of suggestions by 5% relative, and that fill-in-the-middle gave a 10% relative boost in accepted completions ([GitHub blog](https://github.blog/ai-and-ml/github-copilot/how-github-copilot-is-getting-better-at-understanding-your-code/)). For the completion loop, this is most of the context you can afford.
+
+**A ranked symbol map** gives the model a table of contents for the whole repository. Aider parses files with tree-sitter, builds a graph where files are nodes and dependencies are edges, runs a graph ranking algorithm and includes only the most referenced classes and function signatures; the `--map-tokens` budget defaults to 1k tokens and expands when no files are in the chat ([Aider docs](https://aider.chat/docs/repomap.html)). This is cheap, always derivable from the working tree and helps the model know where to look.
+
+**A semantic index** embeds code chunks so natural-language questions ("where do we retry payments?") find code that does not share keywords with the question. Cursor splits files into syntactic chunks, embeds them, caches embeddings by chunk content and uses a Merkle tree of file hashes to sync only what changed; it reports that semantic search improved response accuracy by 12.5% on average in its evaluation ([Cursor](https://cursor.com/blog/secure-codebase-indexing)). Indexing has a cold-start cost: Cursor says reusing a teammate's index (clones in an organisation average 92% similarity) cut time-to-first-query at the 99th percentile from 4.03 hours to 21 seconds.
+
+**Agentic search** lets the agent use grep, glob, file reads and language-server lookups itself. Boris Cherny of the Claude Code team said early Claude Code versions indexed the codebase with embeddings, and that agentic search "outperformed everything. By a lot," while acknowledging the evidence was mostly internal vibes plus some internal benchmarks. He named the reasons: the index drifts out of sync with the code, and the index "has to live somewhere," which is a security problem for sensitive code. The cost is latency and tokens ([Latent Space](https://www.latent.space/p/claude-code)).
+
+| Source | Freshness | Cost per query | Best for | Main risk |
+|---|---|---|---|---|
+| Local signals | Live | Near zero | Completions, small edits | Misses code elsewhere |
+| Symbol map | Rebuilt from working tree | Low | Orientation in any loop | Only signatures, not behaviour |
+| Semantic index | Lags by sync interval | Low at query time, high to build | Vague questions in large or unfamiliar repos | Stale results, copy of code stored elsewhere |
+| Agentic search | Live | Several turns and tokens | Agent tasks, exact symbol tracing | Slow; noisy results fill the window |
+
+These are not competing answers. The combination that matches [the hybrid retrieval argument from the context architecture post](/blog/context-knowledge-architecture) is: local signals for completions, the symbol map in every edit and agent prompt, search tools for the agent, and an embedding index only where your evals on your own repository show a gain large enough to justify storing a copy of the code. The [filtered vector search post](/blog/filtered-vector-search) covers what goes wrong when that index also has to enforce permissions.
+
+## Which model should each loop use?
+
+Model selection follows the loops, the same [routing on task, cost and risk](/blog/llm-gateway-model-routing) idea applied to code.
+
+**Completion loop:** a small model trained for FIM, served close to users, with aggressive cancellation because most requests are superseded by the next keystroke. A frontier model here is too slow and too expensive for the volume.
+
+**Edit loop:** split planning from applying. A frontier model decides what should change; a specialised model writes the change into the file. Cursor's write-up is the clearest example: a fine-tuned Llama-3-70b apply model rewrites the whole file at about 1,000 tokens per second, roughly 13x faster than vanilla Llama-3-70b inference, using "speculative edits," a form of [speculative decoding](/blog/speculative-decoding-under-load) where the draft tokens come from the existing file rather than a draft model. Cursor chose full-file rewrites over diffs because models handle line numbers poorly and diffs are rarer in training data ([Cursor](https://cursor.com/blog/instant-apply)).
+
+**Agent loop:** the strongest model you can afford with reliable tool use, because one wrong early decision costs dozens of turns. Tool design matters as much as the model. Anthropic's SWE-bench agent used only a bash tool and a `str_replace` edit tool that requires the old text to match exactly once, and it required absolute paths because the model got relative paths wrong after changing directories ([Anthropic](https://www.anthropic.com/news/swe-bench-sonnet)). The exact-match rule is a cheap guardrail: an ambiguous edit fails loudly instead of changing the wrong line.
+
+Because the agent loop re-sends a long, mostly unchanged prefix (system prompt, tool definitions, symbol map, earlier turns) on every call, [prompt caching](/blog/prompt-caching-for-agents) is the largest cost lever here. Keep the prefix stable and append new turns at the end.
+
+## How do you sandbox tool and code execution?
+
+Assume the agent will at some point follow an instruction it should not. Issue text, a README in a dependency, a web page or a poisoned tool description ([MCP tool poisoning](/blog/mcp-tool-poisoning)) can all carry instructions. [Prompt injection defences](/blog/prompt-injection-design-patterns) reduce the odds; the sandbox limits the damage when they fail.
+
+The two boundaries have to go together. Anthropic's Claude Code sandbox gives write access only to the working directory, enforced with bubblewrap on Linux and seatbelt on macOS, and sends all network traffic through a proxy outside the sandbox that enforces a domain allowlist. Anthropic's reasoning: without network isolation a compromised agent could exfiltrate SSH keys; without filesystem isolation it could escape the sandbox and gain network access. It reports the sandbox reduced permission prompts by 84% internally ([Anthropic](https://anthropic.com/engineering/claude-code-sandboxing)), which matters because a developer who approves fifty prompts an hour stops reading them.
+
+Credentials should never be inside the sandbox. In Claude Code on the web, the sandboxed git client authenticates to a proxy with a scoped credential; the proxy checks the operation (for example, that it only pushes to the configured branch) and attaches the real token before forwarding to GitHub (same source). OpenAI's Codex cloud blocks internet access during the agent phase by default, lets setup scripts install dependencies first, and recommends allowing only GET, HEAD and OPTIONS when access is enabled. Its documentation gives the exact threat: a GitHub issue with hidden instructions to send the last commit to an external server with curl ([OpenAI Codex docs](https://learn.chatgpt.com/docs/cloud/internet-access)).
+
+My sandbox checklist for an agent task:
+
+```yaml
+sandbox:
+  filesystem:
+    writable: [/workspace/repo]        # task checkout only
+    hidden: [~/.ssh, ~/.aws, ~/.config/gcloud, .env*]
+  network:
+    default: deny
+    allow: [registry.npmjs.org, pypi.org, files.pythonhosted.org, github.com]
+    methods: [GET, HEAD, OPTIONS]
+  git:
+    via_proxy: true                    # real token attached outside sandbox
+    push_allowed: ["refs/heads/agent/*"]
+  limits:
+    cpu_seconds_per_command: 600
+    wall_clock_per_task: 2h
+    max_output_bytes_per_tool_call: 200000
+```
+
+The output cap is easy to forget. A test suite that prints 5 MB of logs will fill the context window and push out the instructions; truncate tool output and let the agent ask for more.
+
+## How do long-running coding tasks work without losing the plot?
+
+A context window is not a project plan. Anthropic's write-up on long-running agents names two failure modes: the agent tries to do too much at once and runs out of context mid-feature, leaving a half-built, undocumented state; or a later session sees existing progress and declares the job done too early. Compaction, which summarises old turns, "doesn't always pass perfectly clear instructions to the next agent" ([Anthropic](https://anthropic.com/engineering/effective-harnesses-for-long-running-agents)).
+
+<Figure
+  src="/blog/coding-assistant-system-design/long-running-agent-loop.svg"
+  alt="Diagram of a long-running coding agent harness. Session 0, the initializer, expands the task into a feature list with every feature marked passes false, writes an init.sh script, creates a progress log and makes an initial git commit. Durable state in the repo holds features.json (with category, description, steps and passes fields, where the agent may only flip passes and never edit tests), progress.txt and the git log of one commit per verified feature. Each later session reads progress, git log and features, runs init.sh and a smoke test, picks one failing feature, implements it in the sandbox, verifies it end to end, then commits and updates progress; on failure it fixes or reverts. A budget panel lists orchestrator-enforced stop conditions: token and dollar budget per task, wall-clock limit per session, stop after k failed attempts on the same test, done decided by the feature list and tests, and output as a PR from a task branch with merge left to a human."
+  caption="Durable state in the repository lets any fresh session resume; the orchestrator, not the model, enforces budgets and decides when the task is done."
+/>
+
+Their fix moves state out of the context window and into the repository. An initializer session writes a feature list (over 200 features for their example app, all marked failing), an `init.sh` to start the app, a progress log and a first commit. Each later session reads those, runs a basic end-to-end check, implements one feature, verifies it and commits. The feature list is JSON because the model was less likely to inappropriately rewrite JSON than Markdown, and the prompt forbids removing or editing tests. Verification had to be end to end: the model tended to mark features complete after unit tests or curl checks, and did much better once told to test through browser automation as a user would.
+
+Around that loop I add the controls the [orchestration post](/blog/ai-pipeline-orchestration) argued belong in code, not in the prompt: a token and dollar budget checked before each model call, a wall-clock limit per session, a rule that the same failing test after a few attempts stops the task and writes findings for a human, and a run that survives restarts because its state is in git. The task ends as a pull request from its own branch. The agent never merges.
+
+## How do you know the coding assistant is helping?
+
+Not by asking developers. In METR's randomized controlled trial, 16 experienced open-source developers worked 246 real issues in repositories averaging over a million lines of code. Tasks where AI tools were allowed (mainly Cursor Pro with Claude 3.5 and 3.7 Sonnet) took 19% longer. Developers expected a 24% speedup beforehand and still believed afterwards that AI had sped them up by about 20% ([METR](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/)). METR is careful that this is a small, early-2025 sample and not a claim about all developers, and it has since published updated work. The design lesson stands: perceived speed is not a metric.
+
+What I would instrument, per loop, following the [monitoring and feedback loop post](/blog/llm-monitoring-feedback-loop):
+
+| Loop | Metric | Why this one |
+|---|---|---|
+| Completion | Accepted suggestions still present after a few minutes | Acceptance alone counts suggestions the developer immediately deletes |
+| Edit | Applied edits not reverted within the session | Reverts are the cheapest failure signal you have |
+| Agent | PRs merged without human rework; review time per PR | A merged PR that took an hour of review may not have saved anything |
+| Agent | Turns, tokens and dollars per merged PR | Cost per outcome, not cost per request |
+| Safety | Sandbox denials and blocked egress per task | A spike means an injection attempt or a broken task setup |
+| Quality | Defects traced to agent-authored changes | The cost that shows up weeks later |
+
+Every failed agent task is a future regression case: record the starting commit, the task and the tool trace, and replay it when you change the model, the prompt or the tools. That is the idea behind [TraceWarp](/projects/tracewarp), my record-and-replay tool for agent runs, and the reason the [pass^k reliability post](/blog/pass-k-agent-reliability) matters here: an agent that solves a task once in five tries is not an agent you hand an issue queue.
+
+## What I would do
+
+If a client asked me to build or roll out a coding assistant on their codebase, this is the order I would work in.
+
+1. **Pick the loop before the product.** Most teams need completion and edit first. Only build the agent loop for a defined task class, such as dependency upgrades, flaky-test fixes or small, well-specified issues with existing tests.
+2. **Build the eval set from their own history.** Take 50 to 100 closed issues with the fix commit and tests, reset the repo to the parent commit, and score whether the agent's change passes the tests that landed with the fix. Public benchmarks do not know their build system.
+3. **Start context with the symbol map and search tools.** Add an embedding index only if it beats that baseline on the eval set, and only with an answer to where the index lives and who can read it.
+4. **Sandbox before the first agent run, not after the first incident.** Working-directory writes only, default-deny egress, credentials injected by a proxy, push only to `agent/*` branches, output caps.
+5. **Enforce budgets and stop rules in the orchestrator.** Tokens, dollars, wall clock, repeated failures. "Done" is the feature list and test run, not the model's last message.
+6. **Keep a human on merge and watch the outcome metrics.** Review time and revert rate will tell you more than any satisfaction survey.
+7. **Put a policy layer on tool calls.** The sandbox limits what is possible; a policy layer decides what is allowed for this task and logs why. That layer is what I built [AgentOverwatch](/projects/agentoverwatch) for: checking agent tool calls against rules before they run and keeping an audit trail.
+
+The pattern is the same as the support copilot: the model is the easiest part to swap. The context engine, the sandbox, the budgets and the evals are what make a coding assistant safe to hand real work.
